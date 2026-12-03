@@ -1,24 +1,26 @@
 # pr-tunes for coding agents
 
-You are setting up pr-tunes for your user. One Python file, read-only against GitHub, three
-optional sources of plays. Start by asking one question: **"Where do you listen? On this
-computer, on your phone, or both?"** Then follow the matching steps.
+You are setting up pr-tunes for your user. One Python file, read-only against GitHub. The
+default path needs no account and no key: the Spotify desktop app open, the script watching it.
+Only offer the other two sources (Spotify API, Spotify export) when the user asks for plays with
+the computer off or for their past.
 
 ## Always
 
 1. Check `python3 --version` (3.9+) and that `gh auth status` succeeds or `GITHUB_TOKEN` is set.
    If neither, ask the user to run `gh auth login`.
 
-## Listens on this computer: Local source
+## Default: Local source
 
-2. Ask the user to open Spotify (or Apple Music) and play something.
+2. Ask the user to open the Spotify desktop app (or Apple Music) and play something, from the
+   computer or from their phone: with the app open it mirrors the phone too.
 3. Run `python3 pr_tunes.py now`. On macOS the first run triggers a system popup "Terminal wants
    to control Spotify": tell the user to click OK, then run `now` again. It must print the track.
    If it prints the Automation error, the user clicked Don't Allow: send them to
    System Settings > Privacy & Security > Automation and run `now` again.
 4. Run `python3 pr_tunes.py install`. Recording starts now and at every login.
 
-## Listens on the phone: Spotify API source
+## If asked: plays with the computer off (Spotify API source)
 
 5. Ask the user for a Spotify **Client ID**. If they have none, say: "Open
    https://developer.spotify.com/dashboard, Create app, any name, redirect URI
@@ -29,7 +31,7 @@ computer, on your phone, or both?"** Then follow the matching steps.
    so the background job fetches every 30 minutes (run it even if step 4 already did: it restarts
    the job with the API enabled).
 
-## Wants history before today: export
+## If asked: history before today (export)
 
 8. Tell the user: Spotify > Account > Privacy settings > Download your data > tick Extended
    streaming history. When the ZIP arrives (days), unzip it and run

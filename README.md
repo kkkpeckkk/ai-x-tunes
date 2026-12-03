@@ -23,33 +23,45 @@ your shipping soundtrack (playing in the 2 h before a PR):
 
 Everything is kept on your disk, in `~/.pr-tunes/plays.jsonl`. No third-party service.
 
-## Three ways to know what you played
+## Setup (2 minutes)
 
-Pick one, or all three: they write to the same file and never duplicate a play.
-
-| | **Local** | **Spotify API** | **Spotify export** |
-|---|---|---|---|
-| What it covers | What the Spotify or Apple Music **desktop app** shows, phone included if the app is open | Your last 50 plays, **every device**, even with the computer off | Your **whole history**, every device |
-| From when | Install onwards | Login onwards | Day one of your account |
-| Setup | 1 click | 2 minutes, a Spotify developer app | 1 click, then wait for an email |
-| Who sees your data | Nobody | Spotify (they have it already) | Nobody |
-| Keeps running | Yes, every 30 s | Yes, every 30 min | One-off |
-
-### 1. Local (no account, no key)
+Open the Spotify desktop app on your computer. Play something, from the computer or from your
+phone: with the app open, it mirrors whatever your account is playing anywhere. Then:
 
 ```sh
 git clone https://github.com/<you>/pr-tunes && cd pr-tunes
-python3 pr_tunes.py now        # what the desktop player plays right now
+python3 pr_tunes.py now        # prints the track that is playing
 python3 pr_tunes.py install    # record in the background, now and at every login
 ```
 
-On macOS the first `now` makes the system ask "Terminal wants to control Spotify": click OK, once.
-It asks Spotify, then Apple Music, through AppleScript, and never launches them. On Linux it uses
-`playerctl` (any MPRIS player). **Phone too**: keep the Spotify desktop app open while you play
-on your phone and the app mirrors the phone's track, so the local source records it. Verified on
-macOS with an iPhone. The API source below is for when the computer is off or Spotify is closed.
+On macOS the first `now` makes the system ask "Terminal wants to control Spotify": click
+**Allow**, once. If no popup appears and you get an Automation error, open System Settings >
+Privacy & Security > Automation and switch Spotify on under Terminal (or your editor).
 
-### 2. Spotify API (phone included)
+That is the whole setup. Keep Spotify open while you work, listen, ship. After a few days:
+
+```sh
+python3 pr_tunes.py report 30
+```
+
+How it records: every 30 seconds it asks the player what is playing, through AppleScript on
+macOS (Spotify, then Apple Music; it never launches them) or `playerctl` on Linux. A play is
+written when the track changes or stops, with the seconds you actually listened, if at least 30.
+No account, no key, nothing sent anywhere.
+
+## Other sources
+
+Two more ways to get plays into the same file, for the cases the local source misses.
+They never duplicate a play.
+
+| | **Local** (default) | **Spotify API** | **Spotify export** |
+|---|---|---|---|
+| What it covers | Whatever the open Spotify desktop app shows, phone included | Your last 50 plays, every device, even with the computer off | Your whole history, every device |
+| From when | Install onwards | Login onwards | Day one of your account |
+| Setup | 1 click | 2 minutes, a Spotify developer app | 1 click, then an email |
+| Who sees your data | Nobody | Spotify (they have it already) | Nobody |
+
+### Spotify API (computer off, Spotify closed)
 
 1. Go to <https://developer.spotify.com/dashboard>, *Create app*: any name, redirect URI exactly
    `http://127.0.0.1:8765/callback`, API *Web API*. Copy the **Client ID**. No secret needed.
@@ -57,13 +69,10 @@ macOS with an iPhone. The API source below is for when the computer is off or Sp
    SPOTIFY_CLIENT_ID=<your client id> python3 pr_tunes.py login
    ```
    The browser opens once, you approve, done. Tokens land in `~/.pr-tunes/spotify.json` (mode 600).
-3. From now on `watch` (and the job `install` set up) also asks Spotify every 30 minutes for your
-   last 50 plays. `python3 pr_tunes.py collect` fetches once by hand. Restart the job if it was
-   already running: `python3 pr_tunes.py install` again.
+3. Run `python3 pr_tunes.py install` again. From now on the background job also asks Spotify
+   every 30 minutes for your last 50 plays. `python3 pr_tunes.py collect` fetches once by hand.
 
-Spotify's API gives only the last 50 plays, which is why it runs every 30 minutes.
-
-### 3. Spotify export (the past)
+### Spotify export (the past)
 
 Spotify > *Account* > *Privacy settings* > *Download your data*, tick **Extended streaming
 history**. The ZIP arrives by email within days. Then:
@@ -111,8 +120,6 @@ Set `PR_TUNES_HOME` to move the data folder. Delete it to forget everything.
 
 ## How it works
 
-- **Scrobble rule** (local): a play is written when the track changes or stops, with the
-  seconds you actually listened, if at least 30. Pausing does not end a play.
 - **Dedup**: the API skips a play the local source already holds (same song within 10 minutes);
   the export skips timestamps already present.
 - **Stats**: by day and by hour in your local timezone. Correlation is Pearson's r across days.
