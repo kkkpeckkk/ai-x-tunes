@@ -66,10 +66,11 @@ def osascript(app):
     if not out:
         return None
     name, artist, dur, pos = out.split("\t")
-    dur = float(dur)
+    num = lambda x: float(x.replace(",", "."))  # Italian & co. locales print 103,46
+    dur = num(dur)
     if app == "Spotify":
         dur /= 1000  # Spotify reports ms, Music reports s
-    return {"track": name, "artist": artist, "duration": dur, "position": float(pos), "app": app}
+    return {"track": name, "artist": artist, "duration": dur, "position": num(pos), "app": app}
 
 
 def playerctl():
