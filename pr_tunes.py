@@ -1,20 +1,31 @@
 #!/usr/bin/env python3
 """pr-tunes: how many pull requests do you ship per hour of music?
 
-One file, no dependencies, Python 3.9+. Reads your scrobbles from Last.fm and your
-pull requests from GitHub. Writes nothing anywhere but stdout (and pr-tunes.json on `json`).
+One file, no dependencies, Python 3.9+. A local scrobbler: it asks the Spotify (or Apple
+Music) desktop app what is playing, every 30 seconds, and keeps the list on your disk.
+Nothing leaves your machine except one GitHub call to list your own pull requests.
 
-  LASTFM_USER=<you> LASTFM_KEY=<api key> python3 pr_tunes.py report [DAYS]
-  LASTFM_USER=<you> LASTFM_KEY=<api key> python3 pr_tunes.py json   [DAYS]
+  pr_tunes.py watch            record what you play (runs until you stop it)
+  pr_tunes.py install          run `watch` in the background, start at login
+  pr_tunes.py uninstall        stop and remove the background job
+  pr_tunes.py report [DAYS]    PRs vs music, last DAYS days (default 30)
+  pr_tunes.py json [DAYS]      same numbers as JSON in pr-tunes.json (for WRAPPED.md)
+  pr_tunes.py import DIR|FILE  load a Spotify "extended streaming history" export
+  pr_tunes.py now              print what the player reports right now (debug)
 
-DAYS defaults to 30. GitHub: `gh` logged in, or GITHUB_TOKEN set.
+Data: ~/.pr-tunes/plays.jsonl (set PR_TUNES_HOME to move it).
 """
-import json, math, os, subprocess, sys, time
+import json, math, os, shutil, subprocess, sys, time
 import urllib.parse, urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-TRACK_MIN = 3.5  # Last.fm has no play length; a scrobble counts as 3.5 minutes
+HOME = Path(os.environ.get("PR_TUNES_HOME", Path.home() / ".pr-tunes"))
+PLAYS = HOME / "plays.jsonl"
+STATE = HOME / "now.json"
+TICK = 30          # seconds between two looks at the player
+MIN_PLAY = 30      # a track counts once you listened to it for 30 s
 
 
 def die(msg):
@@ -22,8 +33,178 @@ def die(msg):
     sys.exit(1)
 
 
-def get(url, headers=None):
-    req = urllib.request.Request(url, headers=headers or {"User-Agent": "pr-tunes"})
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------- the player
+def running(app):
+    return subprocess.run(["pgrep", "-x", app], capture_output=True).returncode == 0
+
+
+def osascript(app):
+    """Ask a macOS player what it is doing. Never launches the app: we check it runs first."""
+    if not running(app):
+        return None
+    script = (f'tell application "{app}" to if player state is playing then '
+              f'get (name of current track) & "\\t" & (artist of current track) & "\\t" & '
+              f'(duration of current track) & "\\t" & (player position)')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    if r.returncode != 0:
+        if "-1743" in r.stderr:
+            die(f"macOS blocked Automation for {app}. Run `pr_tunes.py now` once from Terminal "
+                "and click OK on the permission popup (System Settings > Privacy & Security > Automation).")
+        return None
+    out = r.stdout.strip()
+    if not out:
+        return None
+    name, artist, dur, pos = out.split("\t")
+    dur = float(dur)
+    if app == "Spotify":
+        dur /= 1000  # Spotify reports ms, Music reports s
+    return {"track": name, "artist": artist, "duration": dur, "position": float(pos), "app": app}
+
+
+def playerctl():
+    """Linux: any MPRIS player through playerctl."""
+    if not shutil.which("playerctl"):
+        return None
+    r = subprocess.run(["playerctl", "metadata", "--format",
+                        "{{status}}\t{{title}}\t{{artist}}\t{{mpris:length}}\t{{position}}"],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        return None
+    status, name, artist, length, pos = r.stdout.strip().split("\t")
+    if status != "Playing" or not name:
+        return None
+    return {"track": name, "artist": artist, "duration": float(length or 0) / 1e6,
+            "position": float(pos or 0) / 1e6, "app": "mpris"}
+
+
+def now_playing():
+    if sys.platform == "darwin":
+        return osascript("Spotify") or osascript("Music")
+    return playerctl()
+
+
+# ---------------------------------------------------------------- the scrobbler
+def load_plays():
+    if not PLAYS.exists():
+        return []
+    return [json.loads(l) for l in PLAYS.read_text().splitlines() if l.strip()]
+
+
+def append_play(p):
+    HOME.mkdir(parents=True, exist_ok=True)
+    with PLAYS.open("a") as f:
+        f.write(json.dumps(p) + "\n")
+
+
+def tick():
+    """One look at the player. A play is written when the track changes or stops,
+    with the seconds you actually listened. Same rule as scrobbling, done at home."""
+    cur = now_playing()
+    st = json.loads(STATE.read_text()) if STATE.exists() else None
+    t = now_utc()
+    same = cur and st and cur["track"] == st["track"] and cur["artist"] == st["artist"]
+    if same and cur["position"] >= st["position"] - TICK * 2:
+        st["position"] = cur["position"]
+        st["listened"] = min(st["listened"] + TICK, st["duration"] or 1e9)
+        st["last"] = t.isoformat()
+    else:
+        if st and st["listened"] >= MIN_PLAY:
+            append_play({"at": st["started"], "track": st["track"], "artist": st["artist"],
+                         "ms": int(st["listened"] * 1000), "app": st["app"]})
+        st = cur and {**cur, "started": t.isoformat(), "last": t.isoformat(), "listened": 0}
+    HOME.mkdir(parents=True, exist_ok=True)
+    if st:
+        STATE.write_text(json.dumps(st))
+    elif STATE.exists():
+        STATE.unlink()
+
+
+def watch():
+    print(f"recording to {PLAYS} every {TICK}s. Ctrl-C to stop.")
+    while True:
+        try:
+            tick()
+        except SystemExit:
+            raise
+        except Exception as e:  # never die in the background for one bad read
+            print(f"{now_utc():%H:%M} {e}", file=sys.stderr)
+        time.sleep(TICK)
+
+
+def import_export(path):
+    """Spotify > Privacy > Download your data > 'Extended streaming history'."""
+    p = Path(path)
+    files = sorted(p.glob("Streaming_History_Audio_*.json")) if p.is_dir() else [p]
+    if not files:
+        die(f"no Streaming_History_Audio_*.json in {p}")
+    seen = {pl["at"] for pl in load_plays()}
+    n = 0
+    for f in files:
+        for row in json.loads(f.read_text()):
+            if not row.get("master_metadata_track_name") or row.get("ms_played", 0) < MIN_PLAY * 1000:
+                continue
+            if row["ts"] in seen:
+                continue
+            seen.add(row["ts"])
+            append_play({"at": row["ts"], "track": row["master_metadata_track_name"],
+                         "artist": row.get("master_metadata_album_artist_name") or "?",
+                         "ms": row["ms_played"], "app": "spotify-export"})
+            n += 1
+    print(f"imported {n} plays from {len(files)} file(s), {len(seen)} total in {PLAYS}")
+
+
+# ---------------------------------------------------------------- background job
+LABEL = "com.pr-tunes.watch"
+
+
+def install():
+    me, py = Path(__file__).resolve(), sys.executable
+    HOME.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        plist = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
+        plist.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key><array><string>{py}</string><string>{me}</string><string>watch</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>{HOME}/watch.log</string>
+  <key>StandardErrorPath</key><string>{HOME}/watch.log</string>
+</dict></plist>
+""")
+        subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
+        subprocess.run(["launchctl", "load", str(plist)], check=True)
+        print(f"running in the background and at every login. log: {HOME}/watch.log\n"
+              f"stop with: pr_tunes.py uninstall")
+    else:
+        unit = Path.home() / ".config/systemd/user/pr-tunes.service"
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.write_text(f"[Unit]\nDescription=pr-tunes local scrobbler\n\n[Service]\n"
+                        f"ExecStart={py} {me} watch\nRestart=always\n\n[Install]\nWantedBy=default.target\n")
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        subprocess.run(["systemctl", "--user", "enable", "--now", "pr-tunes"], check=True)
+        print("systemd user service pr-tunes enabled. stop with: pr_tunes.py uninstall")
+
+
+def uninstall():
+    if sys.platform == "darwin":
+        plist = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
+        subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
+        plist.unlink(missing_ok=True)
+    else:
+        subprocess.run(["systemctl", "--user", "disable", "--now", "pr-tunes"], capture_output=True)
+        (Path.home() / ".config/systemd/user/pr-tunes.service").unlink(missing_ok=True)
+    print(f"background job removed. your data is still in {PLAYS}")
+
+
+# ---------------------------------------------------------------- github
+def get(url, headers):
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read() or b"{}")
@@ -31,33 +212,6 @@ def get(url, headers=None):
         die(f"{url.split('?')[0]} -> {e.code} {e.read()[:300].decode(errors='ignore')}")
 
 
-# ---------------------------------------------------------------- last.fm
-def scrobbles(since):
-    """Every track you played since `since`: [{at, track, artist}] in UTC ISO."""
-    user, key = os.environ.get("LASTFM_USER"), os.environ.get("LASTFM_KEY")
-    if not (user and key):
-        die("set LASTFM_USER and LASTFM_KEY (free key: https://www.last.fm/api/account/create)")
-    out, page = [], 1
-    while True:
-        r = get("https://ws.audioscrobbler.com/2.0/?" + urllib.parse.urlencode({
-            "method": "user.getrecenttracks", "user": user, "api_key": key, "format": "json",
-            "limit": 200, "page": page, "from": int(since.timestamp())}))
-        if "error" in r:
-            die(f"last.fm: {r.get('message')}")
-        rt = r.get("recenttracks", {})
-        for t in rt.get("track", []):
-            if "date" not in t:  # the track playing right now has no date yet
-                continue
-            out.append({"at": datetime.fromtimestamp(int(t["date"]["uts"]), timezone.utc).isoformat(),
-                        "track": t["name"], "artist": t["artist"]["#text"]})
-        total = int(rt.get("@attr", {}).get("totalPages", 1))
-        if page >= total:
-            return out
-        page += 1
-        time.sleep(0.2)
-
-
-# ---------------------------------------------------------------- github
 def prs(since):
     """Your PRs created since `since`. Uses `gh api` if logged in, else GITHUB_TOKEN."""
     q = f"is:pr author:@me created:>={since:%Y-%m-%d}"
@@ -99,18 +253,19 @@ def pearson(xs, ys):
 
 
 def stats(days):
-    since = datetime.now(timezone.utc) - timedelta(days=days)
-    plays, pulls = scrobbles(since), prs(since)
+    since = now_utc() - timedelta(days=days)
+    plays = [p for p in load_plays() if local(p["at"]) >= since.astimezone()]
+    pulls = prs(since)
     if not plays:
-        die("Last.fm returned no scrobbles for this period. Is Spotify connected at "
-            "https://www.last.fm/settings/applications ?")
+        die("no plays recorded yet: run `watch` (or `install`) and listen to something, "
+            "or `import` a Spotify export")
     day_h, day_pr = defaultdict(float), Counter()
     hour_h, hour_pr = defaultdict(float), Counter()
     artists, tracks = Counter(), Counter()
     for p in plays:
-        t = local(p["at"])
-        day_h[str(t.date())] += TRACK_MIN / 60
-        hour_h[t.hour] += TRACK_MIN / 60
+        t, h = local(p["at"]), p["ms"] / 3.6e6
+        day_h[str(t.date())] += h
+        hour_h[t.hour] += h
         artists[p["artist"]] += 1
         tracks[f"{p['artist']} – {p['track']}"] += 1
     for pr in pulls:
@@ -134,8 +289,9 @@ def stats(days):
     best_day = max(all_days, key=lambda d: (day_pr[d], day_h[d])) if all_days else None
     loudest = max(all_days, key=lambda d: day_h[d]) if all_days else None
     return {
-        "period_days": days, "since": since.date().isoformat(), "generated": datetime.now().isoformat(timespec="minutes"),
-        "scrobbles": len(plays), "music_hours": round(hours, 1), "prs": len(pulls),
+        "period_days": days, "since": since.date().isoformat(),
+        "generated": datetime.now().isoformat(timespec="minutes"),
+        "plays": len(plays), "music_hours": round(hours, 1), "prs": len(pulls),
         "prs_per_music_hour": round(len(pulls) / hours, 2) if hours else None,
         "correlation": None if r is None else round(r, 2),
         "verdict": None if r is None else ("music ships code" if r > 0.3 else
@@ -163,7 +319,7 @@ def bar(v, vmax, width):
 
 def report(days):
     s = stats(days)
-    print(f"\npr-tunes · last {days} days · {s['prs']} PRs · {s['music_hours']} h of music ({s['scrobbles']} tracks)")
+    print(f"\npr-tunes · last {days} days · {s['prs']} PRs · {s['music_hours']} h of music ({s['plays']} tracks)")
     if s["prs_per_music_hour"] is not None:
         print(f"=> {s['prs_per_music_hour']} PRs per hour of music\n")
     print(f"{'day':<11}{'music':>7}  {'PRs':>3}  music | PRs")
@@ -194,12 +350,21 @@ def report(days):
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "help"
-    days = int(sys.argv[2]) if len(sys.argv) > 2 else 30
-    if cmd == "report":
-        report(days)
+    arg = sys.argv[2] if len(sys.argv) > 2 else None
+    if cmd == "watch":
+        watch()
+    elif cmd == "install":
+        install()
+    elif cmd == "uninstall":
+        uninstall()
+    elif cmd == "report":
+        report(int(arg or 30))
     elif cmd == "json":
-        with open("pr-tunes.json", "w") as f:
-            json.dump(stats(days), f, indent=1)
+        Path("pr-tunes.json").write_text(json.dumps(stats(int(arg or 30)), indent=1))
         print("wrote pr-tunes.json")
+    elif cmd == "import":
+        import_export(arg or die("import needs a path"))
+    elif cmd == "now":
+        print(now_playing() or "nothing playing (or no supported player running)")
     else:
         print(__doc__)

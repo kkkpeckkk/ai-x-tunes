@@ -13,7 +13,7 @@ in a browser, done.
 ```jsonc
 {
   "period_days": 365, "since": "2025-12-03", "generated": "2026-12-03T18:40",
-  "scrobbles": 9120, "music_hours": 532.0, "prs": 418,
+  "plays": 9120, "music_hours": 532.0, "prs": 418,
   "prs_per_music_hour": 0.79,
   "correlation": 0.41, "verdict": "music ships code",        // or null when too few days
   "prs_per_day_with_music": 1.6, "prs_per_day_without_music": 0.7,
@@ -31,7 +31,7 @@ in a browser, done.
 }
 ```
 
-Everything is in the user's local timezone. `music_hours` is an estimate (3.5 min a track).
+Everything is in the user's local timezone. `music_hours` is real listening time.
 
 ## The cards, in order
 
@@ -72,7 +72,7 @@ move to the next. Build these, skip any whose data is missing or null:
   System font stack is fine (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`).
 - Charts are the same ink as the text. Two series means two tones of the card's accent, not two
   colors. No gridlines, no legends boxes, no 3D, no animation that blocks reading.
-- Every number that comes from an estimate says so once in a footnote (music hours).
+- Say once, small, that music is what played on this computer: phone listening is not counted.
 - Works on a phone: cards stack, the share card scales down with `aspect-ratio: 1`.
 - Respect `prefers-reduced-motion`: no scroll snapping animation if set.
 
