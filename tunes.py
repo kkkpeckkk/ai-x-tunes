@@ -8,18 +8,16 @@ One file, no dependencies, Python 3.9+. Three ways to know what you played, use 
 Your pull requests come from GitHub. Everything is kept on your disk.
 
   tunes.py now              what the desktop player reports right now
-  tunes.py watch            record (local every 30 s, api every 30 min if connected)
+  tunes.py watch            record: asks the player every 30 s
   tunes.py install          run `watch` in the background, start at login
   tunes.py uninstall        stop and remove the background job
-  tunes.py login            connect the Spotify API (needs SPOTIFY_CLIENT_ID, once)
-  tunes.py collect          fetch the last 50 plays from the Spotify API now
   tunes.py import DIR|FILE  load a Spotify export
   tunes.py report [DAYS]    PRs vs music, last DAYS days (default 30)
   tunes.py json [DAYS]      same numbers as JSON in ai-x-tunes.json (for WRAPPED.md)
 
 Data: ~/.ai-x-tunes/plays.jsonl (set AI_X_TUNES_HOME to move it).
 """
-import base64, hashlib, http.server, json, math, os, secrets, shutil, subprocess, sys, time, webbrowser
+import json, math, os, shutil, subprocess, sys, time
 import urllib.parse, urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -28,9 +26,6 @@ from pathlib import Path
 HOME = Path(os.environ.get("AI_X_TUNES_HOME", Path.home() / ".ai-x-tunes"))
 PLAYS = HOME / "plays.jsonl"
 STATE = HOME / "now.json"
-TOKENS = HOME / "spotify.json"
-REDIRECT = "http://127.0.0.1:8765/callback"
-COLLECT_EVERY = 1800  # seconds between two Spotify API fetches inside `watch`
 TICK = 30          # seconds between two looks at the player
 MIN_PLAY = 30      # a track counts once you listened to it for 30 s
 
@@ -132,16 +127,10 @@ def tick():
 
 
 def watch():
-    api = TOKENS.exists()
-    print(f"recording to {PLAYS}: player every {TICK}s"
-          + (f", Spotify API every {COLLECT_EVERY // 60} min" if api else "") + ". Ctrl-C to stop.")
-    last_collect = 0
+    print(f"recording to {PLAYS}: player every {TICK}s. Ctrl-C to stop.")
     while True:
         try:
             tick()
-            if api and time.time() - last_collect >= COLLECT_EVERY:
-                collect()
-                last_collect = time.time()
         except SystemExit:
             raise
         except Exception as e:  # never die in the background for one bad read
@@ -169,96 +158,6 @@ def import_export(path):
                          "ms": row["ms_played"], "app": "spotify-export"})
             n += 1
     print(f"imported {n} plays from {len(files)} file(s), {len(seen)} total in {PLAYS}")
-
-
-# ---------------------------------------------------------------- spotify api
-def http(url, data=None, headers=None):
-    body = urllib.parse.urlencode(data).encode() if data else None
-    headers = dict(headers or {})
-    if body:
-        headers["Content-Type"] = "application/x-www-form-urlencoded"
-    req = urllib.request.Request(url, data=body, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        die(f"{url.split('?')[0]} -> {e.code} {e.read()[:300].decode(errors='ignore')}")
-
-
-def login():
-    """PKCE flow: no client secret, one browser approval, tokens in ~/.ai-x-tunes/spotify.json."""
-    cid = os.environ.get("SPOTIFY_CLIENT_ID") or die(
-        "set SPOTIFY_CLIENT_ID: create an app at https://developer.spotify.com/dashboard "
-        f"with redirect URI {REDIRECT}")
-    verifier = secrets.token_urlsafe(64)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    url = "https://accounts.spotify.com/authorize?" + urllib.parse.urlencode({
-        "client_id": cid, "response_type": "code", "redirect_uri": REDIRECT,
-        "scope": "user-read-recently-played", "code_challenge_method": "S256", "code_challenge": challenge})
-    got = {}
-
-    class H(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            got.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()})
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"ai-x-tunes: connected, you can close this tab.")
-
-        def log_message(self, *a):
-            pass
-
-    srv = http.server.HTTPServer(("127.0.0.1", 8765), H)
-    print("opening the browser to approve ai-x-tunes on Spotify...")
-    if not webbrowser.open(url):
-        print("open this URL yourself:\n" + url)
-    while "code" not in got and "error" not in got:
-        srv.handle_request()
-    srv.server_close()
-    if "error" in got:
-        die(f"spotify refused: {got['error']}")
-    tok = http("https://accounts.spotify.com/api/token", {
-        "client_id": cid, "grant_type": "authorization_code", "code": got["code"],
-        "redirect_uri": REDIRECT, "code_verifier": verifier})
-    tok.update(client_id=cid, expires_at=time.time() + tok.get("expires_in", 3600) - 60)
-    HOME.mkdir(parents=True, exist_ok=True)
-    TOKENS.write_text(json.dumps(tok))
-    TOKENS.chmod(0o600)
-    print(f"connected. `watch` will now also fetch your plays from the Spotify API every "
-          f"{COLLECT_EVERY // 60} min. Run `collect` to fetch once now.")
-
-
-def access_token():
-    if not TOKENS.exists():
-        die("Spotify API not connected: run `tunes.py login` first")
-    tok = json.loads(TOKENS.read_text())
-    if time.time() >= tok.get("expires_at", 0):
-        new = http("https://accounts.spotify.com/api/token", {
-            "client_id": tok["client_id"], "grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})
-        tok.update(new, expires_at=time.time() + new.get("expires_in", 3600) - 60)
-        TOKENS.write_text(json.dumps(tok))
-    return tok["access_token"]
-
-
-def collect():
-    """Spotify keeps your last 50 plays, every device. Fetch them, skip what we already have."""
-    r = http("https://api.spotify.com/v1/me/player/recently-played?limit=50",
-             headers={"Authorization": "Bearer " + access_token()})
-    plays = load_plays()
-    have_at = {p["at"] for p in plays}
-    new = 0
-    for it in r.get("items", []):
-        t, at = it["track"], it["played_at"]
-        if at in have_at:
-            continue
-        # the local scrobbler may have the same play under its own start time: same song within 10 min
-        t_at = local(at)
-        if any(p["track"] == t["name"] and p["artist"].split(",")[0] == t["artists"][0]["name"]
-               and abs((local(p["at"]) - t_at).total_seconds()) < 600 for p in plays):
-            continue
-        append_play({"at": at, "track": t["name"], "artist": ", ".join(a["name"] for a in t["artists"]),
-                     "ms": t["duration_ms"], "app": "spotify-api"})
-        new += 1
-    print(f"{now_utc():%H:%M} spotify api: {new} new plays")
 
 
 # ---------------------------------------------------------------- background job
@@ -461,10 +360,6 @@ if __name__ == "__main__":
         install()
     elif cmd == "uninstall":
         uninstall()
-    elif cmd == "login":
-        login()
-    elif cmd == "collect":
-        collect()
     elif cmd == "report":
         report(int(arg or 30))
     elif cmd == "json":
