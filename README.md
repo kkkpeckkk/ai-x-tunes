@@ -1,17 +1,17 @@
 # pr-tunes
 
-How many pull requests do you ship per hour of Spotify?
+How many pull requests do you ship per hour of music?
 
-One Python file, no dependencies, two minutes to set up. It collects what you play on
-Spotify, pulls your pull requests from GitHub, and prints the correlation, your most
-productive hours, the artists that were playing in the two hours before you shipped,
-and whether you code better in silence.
+One Python file, no dependencies, two minutes to set up. It reads your scrobbles from
+Last.fm and your pull requests from GitHub, then tells you whether music ships code, which
+hours you ship in, which artists were playing in the two hours before you opened a PR, and
+how much you ship in silence.
 
 ```
-pr-tunes · last 30 days · 41 PRs · 63.4 h of Spotify
+pr-tunes · last 30 days · 41 PRs · 63.4 h of music (1087 tracks)
 => 0.65 PRs per hour of music
 
-day          music  PRs  music / PRs
+day          music  PRs  music | PRs
 2026-11-04    3.2h    4  ##############       | ########
 2026-11-05    0.0h    1                       | ##
 ...
@@ -22,77 +22,57 @@ your shipping soundtrack (playing in the 2 h before a PR):
    11  Daft Punk
 ```
 
-Read-only everywhere: it never writes to Spotify or GitHub. Data stays in `~/.pr-tunes/`.
+Read-only everywhere. Two GET calls, nothing stored, nothing sent anywhere else.
 
 ## Setup (2 minutes)
 
-1. **Spotify app** (one time). Go to <https://developer.spotify.com/dashboard>, *Create app*,
-   any name, redirect URI exactly `http://127.0.0.1:8765/callback`, API: *Web API*. Copy the
-   **Client ID**.
-
-2. **Connect**:
+1. **Last.fm account** at <https://www.last.fm/join> if you do not have one. Then connect
+   your player at <https://www.last.fm/settings/applications>: Spotify, Apple Music, YouTube
+   Music, most desktop players. From now on every track you play is recorded, forever.
+2. **API key**: fill the form at <https://www.last.fm/api/account/create> (any name, no
+   callback URL). Copy the *API key*. You do not need the secret.
+3. **GitHub**: nothing to do if the [`gh` CLI](https://cli.github.com) is logged in
+   (`gh auth status`). Otherwise `export GITHUB_TOKEN=<a token, no scopes needed>`.
+4. **Run**:
    ```sh
    git clone https://github.com/<you>/pr-tunes && cd pr-tunes
-   SPOTIFY_CLIENT_ID=<your client id> python3 pr_tunes.py login
-   ```
-   The browser opens once, you approve, done. Tokens go to `~/.pr-tunes/spotify.json` (mode 600).
-
-3. **GitHub**: nothing to do if the [`gh` CLI](https://cli.github.com) is logged in
-   (`gh auth status`). Otherwise `export GITHUB_TOKEN=<a token with no scopes>`.
-
-4. **Collect, then report**:
-   ```sh
-   python3 pr_tunes.py collect        # saves your recent plays
-   python3 pr_tunes.py report 30      # PRs vs music, last 30 days
+   export LASTFM_USER=<your last.fm username> LASTFM_KEY=<your api key>
+   python3 pr_tunes.py report 30
    ```
 
-## Keep it running
-
-Spotify's API only returns your **last 50 plays**. To build a history, collect every 30 minutes:
-
-```sh
-python3 pr_tunes.py cron
-```
-
-On macOS this installs a launchd job, on Linux a crontab line. Works on a laptop, a
-server, a Raspberry Pi: anything with Python 3 and network. The command prints how to remove it.
-
-## Want the full history today?
-
-Spotify > *Account* > *Privacy settings* > *Download your data* > tick **Extended streaming
-history**. The ZIP arrives by email (up to 30 days, usually less). Then:
-
-```sh
-python3 pr_tunes.py import ~/Downloads/my_spotify_data/
-```
-
-Plays shorter than 30 seconds are skipped. From there `report 365` works.
+That is all. No login flow, no background job, no files on disk.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `login` | Connect Spotify (PKCE, no client secret). |
-| `collect` | Append new plays to `~/.pr-tunes/plays.jsonl`. Idempotent. |
-| `import DIR\|FILE` | Load a Spotify GDPR export into the same file. |
-| `report [DAYS]` | PRs vs music for the last DAYS days (default 30). |
-| `cron` | Run `collect` every 30 min via launchd (macOS) or crontab (Linux). |
+| `report [DAYS]` | PRs vs music for the last DAYS days (default 30), in the terminal. |
+| `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, written to `pr-tunes.json`. Feed it to [WRAPPED.md](WRAPPED.md). |
 
-Set `PR_TUNES_HOME` to move the data folder.
+## Your Wrapped
+
+`python3 pr_tunes.py json 365` then hand [WRAPPED.md](WRAPPED.md) to a coding agent. It builds a
+single `wrapped.html`, full-screen cards in the style of a year-end recap: your PRs per hour of
+music, the day you pushed hardest, the hour you ship in, the artist that shipped the most code.
+
+## History before today
+
+Last.fm starts recording when you connect it. If you want your past as well, Spotify's
+*Download your data* export (Extended streaming history) can be imported into Last.fm
+with community tools such as [lastfm-scrobbler-import](https://github.com/search?q=spotify+lastfm+import).
+pr-tunes itself does not touch Spotify.
 
 ## How it reads your data
 
-- Plays: `GET /v1/me/player/recently-played` (scope `user-read-recently-played`), or the GDPR export.
-- PRs: `GET /search/issues?q=is:pr author:@me created:>=DATE`, through `gh api` or `GITHUB_TOKEN`.
-- Everything is bucketed by day and hour in your local timezone. The correlation is Pearson's r
-  across days. The "shipping soundtrack" counts artists played in the 2 hours before each PR.
-
-Nothing leaves your machine except those two API calls.
+- Scrobbles: `user.getRecentTracks` on the Last.fm API, 200 per page, from DAYS ago.
+  Last.fm has no play length, so a scrobble counts as 3.5 minutes (`TRACK_MIN`).
+- PRs: GitHub search `is:pr author:@me created:>=DATE`, through `gh api` or `GITHUB_TOKEN`.
+- Everything is bucketed by day and by hour in your local timezone. The correlation is Pearson's
+  r across days. The shipping soundtrack counts tracks played in the 2 hours before each PR.
 
 ## For agents
 
-See [AGENTS.md](AGENTS.md): a step list a coding agent can follow to install and run this
-for its user, including what to ask the human for.
+[AGENTS.md](AGENTS.md) is the step list a coding agent follows to set this up for its user.
 
 ## License
 

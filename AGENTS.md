@@ -1,28 +1,26 @@
 # pr-tunes for coding agents
 
-You are setting up pr-tunes for your user. It is one Python file, read-only against
-Spotify and GitHub, and it needs the human for exactly two things: a Spotify Client ID
-and one click in the browser. Do not try to automate those.
+You are setting up pr-tunes for your user. One Python file, read-only against Last.fm and
+GitHub. The human has to do two things you cannot: connect their music player to Last.fm
+and get an API key. Ask for them, do not try to automate them.
 
 ## Steps
 
-1. Check prerequisites: `python3 --version` (3.9+) and either `gh auth status` succeeds
-   or `GITHUB_TOKEN` is set. If neither, ask the user to run `gh auth login` or export a token.
-2. Ask the user for a Spotify **Client ID**. If they do not have one, give them these words:
-   "Open https://developer.spotify.com/dashboard, Create app, any name, redirect URI
-   `http://127.0.0.1:8765/callback`, API: Web API, Save, then copy the Client ID."
-3. Run `SPOTIFY_CLIENT_ID=<id> python3 pr_tunes.py login` and tell the user a browser tab
-   will open asking them to approve. Wait for the command to print `connected`.
-4. Run `python3 pr_tunes.py collect`. Expect `N new plays`.
-5. Run `python3 pr_tunes.py report 30` and show the output to the user as is.
-6. Ask whether they want it to keep collecting in the background. If yes, run
-   `python3 pr_tunes.py cron`. Tell them how to remove it (the command prints it).
-7. Mention the GDPR export (`import`) if they want history older than today.
+1. Check `python3 --version` (3.9+) and that `gh auth status` succeeds or `GITHUB_TOKEN` is set.
+   If neither, ask the user to run `gh auth login`.
+2. Ask the user for their **Last.fm username** and **API key**. If they have neither, say:
+   "Create an account at last.fm/join, connect Spotify (or your player) at
+   last.fm/settings/applications, then get a free key at last.fm/api/account/create.
+   I only need the API key, not the secret."
+3. Run `LASTFM_USER=<user> LASTFM_KEY=<key> python3 pr_tunes.py report 30` and show the
+   output to the user exactly as printed.
+4. If the output says Last.fm returned no scrobbles, the user connected Last.fm just now and
+   has not played anything yet. Tell them so. There is nothing to fix.
+5. Offer the Wrapped: run `python3 pr_tunes.py json 90`, then follow [WRAPPED.md](WRAPPED.md)
+   to build `wrapped.html` and open it for them.
 
 ## Rules
 
-- Never read, print or paste `~/.pr-tunes/spotify.json`. It holds the user's Spotify tokens.
-- Never pass the Client ID to anything but the `login` command.
-- Do not add dependencies, a virtualenv, Docker or a web server. One file is the point.
-- If `report` says "no plays yet", the user has to actually listen to something first,
-  or import an export. There is no bug to fix.
+- Never put the API key in a file inside the repository. Environment variables only.
+- Do not add dependencies, a virtualenv, Docker or a server. One file is the point.
+- Do not post the user's numbers anywhere. They decide what to share.
