@@ -29,7 +29,7 @@ Open the Spotify desktop app on your computer. Play something, from the computer
 phone: with the app open, it mirrors whatever your account is playing anywhere. Then:
 
 ```sh
-git clone https://github.com/<you>/ai-x-tunes && cd ai-x-tunes
+git clone https://github.com/kkkpeckkk/ai-x-tunes && cd ai-x-tunes
 python3 tunes.py now        # prints the track that is playing
 python3 tunes.py install    # record in the background, now and at every login
 ```

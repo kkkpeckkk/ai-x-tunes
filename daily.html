@@ -166,7 +166,7 @@ ${D.has_agents ? `<div><div class="v">${pct(A.agents_avg, B.agents_avg)}</div><d
 </div>
 <div class="sub" style="margin-top:4cqw">${D.music.minutes} minutes of music over ${D.active_hours} hours of work, ${D.prs.opened} PRs${D.has_agents ? `, ${D.agents.sessions} agent sessions, ${$}${fmt(Math.round(D.tokens.cost))} of tokens at list price` : ""}. One day only: zero statistical value, plenty of comic value.</div>
 <div class="sub small">Made with ai-x-tunes: one Python file that listens to Spotify on your computer and crosses it with GitHub and your agent transcripts. Nothing leaves your machine.</div>
-${foot("github.com/<you>/ai-x-tunes", esc(D.date))}</div>`);
+${foot("github.com/kkkpeckkk/ai-x-tunes", esc(D.date))}</div>`);
 
 const frame = document.getElementById("frame"); frame.innerHTML = S.join("");
 const slides = [...frame.children], dots = document.getElementById("dots"), ctr = document.getElementById("ctr");
