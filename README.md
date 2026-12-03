@@ -29,7 +29,7 @@ Pick one, or all three: they write to the same file and never duplicate a play.
 
 | | **Local** | **Spotify API** | **Spotify export** |
 |---|---|---|---|
-| What it covers | What the Spotify or Apple Music **desktop app** plays | Your last 50 plays, **every device**, phone included | Your **whole history**, every device |
+| What it covers | What the Spotify or Apple Music **desktop app** shows, phone included if the app is open | Your last 50 plays, **every device**, even with the computer off | Your **whole history**, every device |
 | From when | Install onwards | Login onwards | Day one of your account |
 | Setup | 1 click | 2 minutes, a Spotify developer app | 1 click, then wait for an email |
 | Who sees your data | Nobody | Spotify (they have it already) | Nobody |
@@ -45,8 +45,9 @@ python3 pr_tunes.py install    # record in the background, now and at every logi
 
 On macOS the first `now` makes the system ask "Terminal wants to control Spotify": click OK, once.
 It asks Spotify, then Apple Music, through AppleScript, and never launches them. On Linux it uses
-`playerctl` (any MPRIS player). Tip: with the Spotify desktop app **open** while you play on your
-phone, the app mirrors the phone's track, so the local source may catch it too. Check with `now`.
+`playerctl` (any MPRIS player). **Phone too**: keep the Spotify desktop app open while you play
+on your phone and the app mirrors the phone's track, so the local source records it. Verified on
+macOS with an iPhone. The API source below is for when the computer is off or Spotify is closed.
 
 ### 2. Spotify API (phone included)
 
