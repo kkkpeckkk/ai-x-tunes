@@ -49,39 +49,11 @@ macOS (Spotify, then Apple Music; it never launches them) or `playerctl` on Linu
 written when the track changes or stops, with the seconds you actually listened, if at least 30.
 No account, no key, nothing sent anywhere.
 
-## Other sources
-
-Two more ways to get plays into the same file, for the cases the local source misses.
-They never duplicate a play.
-
-| | **Local** (default) | **Spotify API** | **Spotify export** |
-|---|---|---|---|
-| What it covers | Whatever the open Spotify desktop app shows, phone included | Your last 50 plays, every device, even with the computer off | Your whole history, every device |
-| From when | Install onwards | Login onwards | Day one of your account |
-| Setup | 1 click | 2 minutes, a Spotify developer app | 1 click, then an email |
-| Who sees your data | Nobody | Spotify (they have it already) | Nobody |
-
-### Spotify API (computer off, Spotify closed)
-
-1. Go to <https://developer.spotify.com/dashboard>, *Create app*: any name, redirect URI exactly
-   `http://127.0.0.1:8765/callback`, API *Web API*. Copy the **Client ID**. No secret needed.
-2. ```sh
-   SPOTIFY_CLIENT_ID=<your client id> python3 tunes.py login
-   ```
-   The browser opens once, you approve, done. Tokens land in `~/.ai-x-tunes/spotify.json` (mode 600).
-3. Run `python3 tunes.py install` again. From now on the background job also asks Spotify
-   every 30 minutes for your last 50 plays. `python3 tunes.py collect` fetches once by hand.
-
-### Spotify export (the past)
+## Your past
 
 Spotify > *Account* > *Privacy settings* > *Download your data*, tick **Extended streaming
-history**. The ZIP arrives by email within days. Then:
-
-```sh
-python3 tunes.py import ~/Downloads/my_spotify_data/
-```
-
-Plays shorter than 30 seconds are skipped, duplicates too. `report 365` works right after.
+history**. The ZIP arrives by email within days. Then `python3 tunes.py import ~/Downloads/my_spotify_data/`
+and `report 365` works right after. Plays shorter than 30 seconds and duplicates are skipped.
 
 ## GitHub
 
@@ -132,11 +104,9 @@ a PR adding Codex, Cursor or OpenCode logs is welcome.
 | Command | What it does |
 |---|---|
 | `now` | Print what the desktop player reports. Run once to grant the macOS permission. |
-| `watch` | Record in the foreground: player every 30 s, Spotify API every 30 min if connected. |
+| `watch` | Record in the foreground: asks the player every 30 s. |
 | `install` | Run `watch` in the background and at login (launchd on macOS, systemd user unit on Linux). |
 | `uninstall` | Stop and remove the background job. Your data stays. |
-| `login` | Connect the Spotify API (PKCE, no client secret). Needs `SPOTIFY_CLIENT_ID`. |
-| `collect` | Fetch your last 50 plays from the Spotify API once. |
 | `import DIR\|FILE` | Load a Spotify "Extended streaming history" export. |
 | `report [DAYS]` | PRs vs music for the last DAYS days (default 30). |
 | `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, in `ai-x-tunes.json`. |
@@ -146,8 +116,7 @@ Set `AI_X_TUNES_HOME` to move the data folder. Delete it to forget everything.
 
 ## How it works
 
-- **Dedup**: the API skips a play the local source already holds (same song within 10 minutes);
-  the export skips timestamps already present.
+- **Dedup**: the export skips timestamps the local source already holds.
 - **Stats**: by day and by hour in your local timezone. Correlation is Pearson's r across days.
   The shipping soundtrack counts tracks played in the 2 hours before each PR.
 
