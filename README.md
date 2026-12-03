@@ -1,13 +1,13 @@
-# pr-tunes
+# ai-x-tunes
 
-How many pull requests do you ship per hour of music?
+What does music do to a day of work with AI agents? How many pull requests do you ship per hour of music?
 
 One Python file, no dependencies. It records what you listen to, pulls your pull requests
 from GitHub, and tells you whether music ships code, which hours you ship in, which artists were
 playing in the two hours before you opened a PR, and how much you ship in silence.
 
 ```
-pr-tunes · last 30 days · 41 PRs · 63.4 h of music (1087 tracks)
+ai-x-tunes · last 30 days · 41 PRs · 63.4 h of music (1087 tracks)
 => 0.65 PRs per hour of music
 
 day          music  PRs  music | PRs
@@ -21,7 +21,7 @@ your shipping soundtrack (playing in the 2 h before a PR):
    11  Daft Punk
 ```
 
-Everything is kept on your disk, in `~/.pr-tunes/plays.jsonl`. No third-party service.
+Everything is kept on your disk, in `~/.ai-x-tunes/plays.jsonl`. No third-party service.
 
 ## Setup (2 minutes)
 
@@ -29,9 +29,9 @@ Open the Spotify desktop app on your computer. Play something, from the computer
 phone: with the app open, it mirrors whatever your account is playing anywhere. Then:
 
 ```sh
-git clone https://github.com/<you>/pr-tunes && cd pr-tunes
-python3 pr_tunes.py now        # prints the track that is playing
-python3 pr_tunes.py install    # record in the background, now and at every login
+git clone https://github.com/<you>/ai-x-tunes && cd ai-x-tunes
+python3 tunes.py now        # prints the track that is playing
+python3 tunes.py install    # record in the background, now and at every login
 ```
 
 On macOS the first `now` makes the system ask "Terminal wants to control Spotify": click
@@ -41,7 +41,7 @@ Privacy & Security > Automation and switch Spotify on under Terminal (or your ed
 That is the whole setup. Keep Spotify open while you work, listen, ship. After a few days:
 
 ```sh
-python3 pr_tunes.py report 30
+python3 tunes.py report 30
 ```
 
 How it records: every 30 seconds it asks the player what is playing, through AppleScript on
@@ -66,11 +66,11 @@ They never duplicate a play.
 1. Go to <https://developer.spotify.com/dashboard>, *Create app*: any name, redirect URI exactly
    `http://127.0.0.1:8765/callback`, API *Web API*. Copy the **Client ID**. No secret needed.
 2. ```sh
-   SPOTIFY_CLIENT_ID=<your client id> python3 pr_tunes.py login
+   SPOTIFY_CLIENT_ID=<your client id> python3 tunes.py login
    ```
-   The browser opens once, you approve, done. Tokens land in `~/.pr-tunes/spotify.json` (mode 600).
-3. Run `python3 pr_tunes.py install` again. From now on the background job also asks Spotify
-   every 30 minutes for your last 50 plays. `python3 pr_tunes.py collect` fetches once by hand.
+   The browser opens once, you approve, done. Tokens land in `~/.ai-x-tunes/spotify.json` (mode 600).
+3. Run `python3 tunes.py install` again. From now on the background job also asks Spotify
+   every 30 minutes for your last 50 plays. `python3 tunes.py collect` fetches once by hand.
 
 ### Spotify export (the past)
 
@@ -78,7 +78,7 @@ Spotify > *Account* > *Privacy settings* > *Download your data*, tick **Extended
 history**. The ZIP arrives by email within days. Then:
 
 ```sh
-python3 pr_tunes.py import ~/Downloads/my_spotify_data/
+python3 tunes.py import ~/Downloads/my_spotify_data/
 ```
 
 Plays shorter than 30 seconds are skipped, duplicates too. `report 365` works right after.
@@ -86,21 +86,46 @@ Plays shorter than 30 seconds are skipped, duplicates too. `report 365` works ri
 ## GitHub
 
 Nothing to do if the [`gh` CLI](https://cli.github.com) is logged in (`gh auth status`).
-Otherwise `export GITHUB_TOKEN=<a token, no scopes needed>`. pr-tunes searches
+Otherwise `export GITHUB_TOKEN=<a token, no scopes needed>`. ai-x-tunes searches
 `is:pr author:@me`, so only PRs you opened count. One API call, read-only.
 
 ## The numbers
 
 ```sh
-python3 pr_tunes.py report 30     # terminal
-python3 pr_tunes.py json 365      # pr-tunes.json, for the Wrapped
+python3 tunes.py report 30     # terminal
+python3 tunes.py json 365      # ai-x-tunes.json, for the Wrapped
 ```
 
 ## Your Wrapped
 
-`python3 pr_tunes.py json 365`, then hand [WRAPPED.md](WRAPPED.md) to a coding agent. It builds a
+`python3 tunes.py json 365`, then hand [WRAPPED.md](WRAPPED.md) to a coding agent. It builds a
 single `wrapped.html`: full-screen cards in the style of a year-end recap, your PRs per hour of
 music, the day you pushed hardest, the hour you ship in, the artist that shipped the most code.
+
+## Daily mood (the carousel)
+
+```sh
+python3 daily.py            # today, or: python3 daily.py 2026-12-03
+```
+
+Ten square slides about one day, every number read **with music vs in silence**, per active hour:
+PRs per hour, agents run in parallel, how kind you were to them, tokens burned at API list
+price, the track that was playing before your pull requests, your mood of the day. It opens as a
+deck (arrow keys) with a **Download PDF (carousel)** button: ten 1080×1080 pages, the format
+LinkedIn documents want. With Chrome installed the PDF is also written next to the HTML.
+
+Where the extra numbers come from, all local and read-only:
+
+| Slide | Source |
+|---|---|
+| Music, soundtrack, mood | `~/.ai-x-tunes/plays.jsonl` |
+| Pull requests | `gh api`, PRs you opened or merged that day |
+| Agents in parallel, kindness, tokens | your Claude Code transcripts in `~/.claude/projects` (sessions, the messages you typed, `usage` per reply priced at Anthropic list prices; nothing is billed, it is what the day would have cost on the API). Without them these slides are skipped. |
+
+Kindness counts kind and rude words (English and Italian) in the messages you typed, weighted,
+as a share. Costs are shown in EUR by default (`AI_X_TUNES_CURRENCY=USD` to change; the rate
+comes from frankfurter.dev, USD if offline). Only Claude Code transcripts are read today;
+a PR adding Codex, Cursor or OpenCode logs is welcome.
 
 ## Commands
 
@@ -114,9 +139,10 @@ music, the day you pushed hardest, the hour you ship in, the artist that shipped
 | `collect` | Fetch your last 50 plays from the Spotify API once. |
 | `import DIR\|FILE` | Load a Spotify "Extended streaming history" export. |
 | `report [DAYS]` | PRs vs music for the last DAYS days (default 30). |
-| `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, in `pr-tunes.json`. |
+| `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, in `ai-x-tunes.json`. |
+| `daily.py [DATE]` | The daily mood deck: music vs silence across PRs, agents, kindness and tokens, as a carousel PDF. |
 
-Set `PR_TUNES_HOME` to move the data folder. Delete it to forget everything.
+Set `AI_X_TUNES_HOME` to move the data folder. Delete it to forget everything.
 
 ## How it works
 

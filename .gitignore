@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
-.pr-tunes/
+.ai-x-tunes/
+daily-*.html
+daily-*.pdf
+ai-x-tunes.json

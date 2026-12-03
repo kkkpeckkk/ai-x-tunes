@@ -1,10 +1,10 @@
 # Build the Wrapped
 
-A guide for a coding agent (or a human with an hour) to turn `pr-tunes.json` into
+A guide for a coding agent (or a human with an hour) to turn `ai-x-tunes.json` into
 `wrapped.html`: a single self-contained page of full-screen cards in the style of a
 year-end music recap, about the user's pull requests and the music behind them.
 
-Input: `python3 pr_tunes.py json 365` (or 90, or 30) writes `pr-tunes.json` next to the script.
+Input: `python3 tunes.py json 365` (or 90, or 30) writes `ai-x-tunes.json` next to the script.
 Output: one `wrapped.html` file. No build step, no framework, no external requests. Open it
 in a browser, done.
 
@@ -61,7 +61,7 @@ move to the next. Build these, skip any whose data is missing or null:
 11. **Where it went**. `repos` top 5 as a numbered list with PR counts.
 12. **Top artists overall**. `top_artists` top 5, so the user sees the difference from card 9.
 13. **Share card**. A square 1080×1080 block that repeats cards 2, 3 and 9 in one frame, with
-    "pr-tunes" small at the bottom. Add a button that draws it to a `<canvas>` and downloads a PNG,
+    "ai-x-tunes" small at the bottom. Add a button that draws it to a `<canvas>` and downloads a PNG,
     all in page JavaScript, no library.
 
 ## Look
@@ -79,7 +79,7 @@ move to the next. Build these, skip any whose data is missing or null:
 ## Code shape
 
 - One `<script>` at the bottom with the JSON inlined as `const DATA = {...}` so the file is
-  portable. Read `pr-tunes.json` at build time and paste it in. Do not `fetch()` it: `file://`
+  portable. Read `ai-x-tunes.json` at build time and paste it in. Do not `fetch()` it: `file://`
   pages cannot.
 - Render cards from DATA with small functions, one per card, each returning an HTML string.
   Skip a card when its data is null or empty.

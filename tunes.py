@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pr-tunes: how many pull requests do you ship per hour of music?
+"""ai-x-tunes: how many pull requests do you ship per hour of music?
 
 One file, no dependencies, Python 3.9+. Three ways to know what you played, use any:
   local   asks the Spotify / Apple Music desktop app every 30 s (no account, no key)
@@ -7,17 +7,17 @@ One file, no dependencies, Python 3.9+. Three ways to know what you played, use 
   export  loads Spotify's "extended streaming history" ZIP for the past
 Your pull requests come from GitHub. Everything is kept on your disk.
 
-  pr_tunes.py now              what the desktop player reports right now
-  pr_tunes.py watch            record (local every 30 s, api every 30 min if connected)
-  pr_tunes.py install          run `watch` in the background, start at login
-  pr_tunes.py uninstall        stop and remove the background job
-  pr_tunes.py login            connect the Spotify API (needs SPOTIFY_CLIENT_ID, once)
-  pr_tunes.py collect          fetch the last 50 plays from the Spotify API now
-  pr_tunes.py import DIR|FILE  load a Spotify export
-  pr_tunes.py report [DAYS]    PRs vs music, last DAYS days (default 30)
-  pr_tunes.py json [DAYS]      same numbers as JSON in pr-tunes.json (for WRAPPED.md)
+  tunes.py now              what the desktop player reports right now
+  tunes.py watch            record (local every 30 s, api every 30 min if connected)
+  tunes.py install          run `watch` in the background, start at login
+  tunes.py uninstall        stop and remove the background job
+  tunes.py login            connect the Spotify API (needs SPOTIFY_CLIENT_ID, once)
+  tunes.py collect          fetch the last 50 plays from the Spotify API now
+  tunes.py import DIR|FILE  load a Spotify export
+  tunes.py report [DAYS]    PRs vs music, last DAYS days (default 30)
+  tunes.py json [DAYS]      same numbers as JSON in ai-x-tunes.json (for WRAPPED.md)
 
-Data: ~/.pr-tunes/plays.jsonl (set PR_TUNES_HOME to move it).
+Data: ~/.ai-x-tunes/plays.jsonl (set AI_X_TUNES_HOME to move it).
 """
 import base64, hashlib, http.server, json, math, os, secrets, shutil, subprocess, sys, time, webbrowser
 import urllib.parse, urllib.request
@@ -25,7 +25,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-HOME = Path(os.environ.get("PR_TUNES_HOME", Path.home() / ".pr-tunes"))
+HOME = Path(os.environ.get("AI_X_TUNES_HOME", Path.home() / ".ai-x-tunes"))
 PLAYS = HOME / "plays.jsonl"
 STATE = HOME / "now.json"
 TOKENS = HOME / "spotify.json"
@@ -59,7 +59,7 @@ def osascript(app):
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
     if r.returncode != 0:
         if "-1743" in r.stderr:
-            die(f"macOS blocked Automation for {app}. Run `pr_tunes.py now` once from Terminal "
+            die(f"macOS blocked Automation for {app}. Run `tunes.py now` once from Terminal "
                 "and click OK on the permission popup (System Settings > Privacy & Security > Automation).")
         return None
     out = r.stdout.strip()
@@ -186,7 +186,7 @@ def http(url, data=None, headers=None):
 
 
 def login():
-    """PKCE flow: no client secret, one browser approval, tokens in ~/.pr-tunes/spotify.json."""
+    """PKCE flow: no client secret, one browser approval, tokens in ~/.ai-x-tunes/spotify.json."""
     cid = os.environ.get("SPOTIFY_CLIENT_ID") or die(
         "set SPOTIFY_CLIENT_ID: create an app at https://developer.spotify.com/dashboard "
         f"with redirect URI {REDIRECT}")
@@ -202,13 +202,13 @@ def login():
             got.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()})
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b"pr-tunes: connected, you can close this tab.")
+            self.wfile.write(b"ai-x-tunes: connected, you can close this tab.")
 
         def log_message(self, *a):
             pass
 
     srv = http.server.HTTPServer(("127.0.0.1", 8765), H)
-    print("opening the browser to approve pr-tunes on Spotify...")
+    print("opening the browser to approve ai-x-tunes on Spotify...")
     if not webbrowser.open(url):
         print("open this URL yourself:\n" + url)
     while "code" not in got and "error" not in got:
@@ -229,7 +229,7 @@ def login():
 
 def access_token():
     if not TOKENS.exists():
-        die("Spotify API not connected: run `pr_tunes.py login` first")
+        die("Spotify API not connected: run `tunes.py login` first")
     tok = json.loads(TOKENS.read_text())
     if time.time() >= tok.get("expires_at", 0):
         new = http("https://accounts.spotify.com/api/token", {
@@ -262,7 +262,7 @@ def collect():
 
 
 # ---------------------------------------------------------------- background job
-LABEL = "com.pr-tunes.watch"
+LABEL = "com.ai-x-tunes.watch"
 
 
 def install():
@@ -284,15 +284,15 @@ def install():
         subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
         subprocess.run(["launchctl", "load", str(plist)], check=True)
         print(f"running in the background and at every login. log: {HOME}/watch.log\n"
-              f"stop with: pr_tunes.py uninstall")
+              f"stop with: tunes.py uninstall")
     else:
-        unit = Path.home() / ".config/systemd/user/pr-tunes.service"
+        unit = Path.home() / ".config/systemd/user/ai-x-tunes.service"
         unit.parent.mkdir(parents=True, exist_ok=True)
-        unit.write_text(f"[Unit]\nDescription=pr-tunes local scrobbler\n\n[Service]\n"
+        unit.write_text(f"[Unit]\nDescription=ai-x-tunes local scrobbler\n\n[Service]\n"
                         f"ExecStart={py} {me} watch\nRestart=always\n\n[Install]\nWantedBy=default.target\n")
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-        subprocess.run(["systemctl", "--user", "enable", "--now", "pr-tunes"], check=True)
-        print("systemd user service pr-tunes enabled. stop with: pr_tunes.py uninstall")
+        subprocess.run(["systemctl", "--user", "enable", "--now", "ai-x-tunes"], check=True)
+        print("systemd user service ai-x-tunes enabled. stop with: tunes.py uninstall")
 
 
 def uninstall():
@@ -301,8 +301,8 @@ def uninstall():
         subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
         plist.unlink(missing_ok=True)
     else:
-        subprocess.run(["systemctl", "--user", "disable", "--now", "pr-tunes"], capture_output=True)
-        (Path.home() / ".config/systemd/user/pr-tunes.service").unlink(missing_ok=True)
+        subprocess.run(["systemctl", "--user", "disable", "--now", "ai-x-tunes"], capture_output=True)
+        (Path.home() / ".config/systemd/user/ai-x-tunes.service").unlink(missing_ok=True)
     print(f"background job removed. your data is still in {PLAYS}")
 
 
@@ -325,7 +325,7 @@ def prs(since):
         if os.environ.get("GITHUB_TOKEN"):
             r = get("https://api.github.com/" + path,
                     {"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
-                     "Accept": "application/vnd.github+json", "User-Agent": "pr-tunes"})
+                     "Accept": "application/vnd.github+json", "User-Agent": "ai-x-tunes"})
         else:
             try:
                 r = json.loads(subprocess.run(["gh", "api", path], capture_output=True,
@@ -423,7 +423,7 @@ def bar(v, vmax, width):
 
 def report(days):
     s = stats(days)
-    print(f"\npr-tunes · last {days} days · {s['prs']} PRs · {s['music_hours']} h of music ({s['plays']} tracks)")
+    print(f"\nai-x-tunes · last {days} days · {s['prs']} PRs · {s['music_hours']} h of music ({s['plays']} tracks)")
     if s["prs_per_music_hour"] is not None:
         print(f"=> {s['prs_per_music_hour']} PRs per hour of music\n")
     print(f"{'day':<11}{'music':>7}  {'PRs':>3}  music | PRs")
@@ -468,8 +468,8 @@ if __name__ == "__main__":
     elif cmd == "report":
         report(int(arg or 30))
     elif cmd == "json":
-        Path("pr-tunes.json").write_text(json.dumps(stats(int(arg or 30)), indent=1))
-        print("wrote pr-tunes.json")
+        Path("ai-x-tunes.json").write_text(json.dumps(stats(int(arg or 30)), indent=1))
+        print("wrote ai-x-tunes.json")
     elif cmd == "import":
         import_export(arg or die("import needs a path"))
     elif cmd == "now":

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-x-tunes · daily mood</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:#000; color:#fff; font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; overflow:hidden; }
+  .bar { position:fixed; top:0; left:0; right:0; height:56px; display:flex; align-items:center; justify-content:space-between; padding:0 18px; z-index:10; font-size:12px; letter-spacing:.14em; text-transform:uppercase; }
+  .bar .ctr { opacity:.6; font-variant-numeric:tabular-nums; }
+  .bar button { font:inherit; font-weight:800; letter-spacing:.04em; text-transform:none; font-size:14px; padding:9px 16px; border-radius:999px; border:0; background:#fff; color:#000; cursor:pointer; }
+  .bar button:hover { background:#e8ff47; }
+  .bar button.ghost { background:rgba(255,255,255,.12); color:#fff; } .bar button.ghost:hover { background:rgba(255,255,255,.25); }
+  .bar .nav { display:flex; gap:8px; align-items:center; }
+  .bar .arr { background:rgba(255,255,255,.12); color:#fff; width:36px; height:36px; padding:0; font-size:18px; display:grid; place-items:center; }
+  .stage { position:fixed; inset:56px 0 0 0; display:grid; place-items:center; padding:14px 14px 30px; }
+  .frame { height:min(100%, 100vw - 28px); aspect-ratio:1; container-type:size; position:relative; border-radius:18px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.6); }
+  .slide { position:absolute; inset:0; display:none; padding:8cqw 7cqw 9cqw; flex-direction:column; justify-content:flex-start; }
+  .slide.on { display:flex; }
+  .dots { position:fixed; bottom:10px; left:0; right:0; display:flex; justify-content:center; gap:6px; }
+  .dots i { width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.25); cursor:pointer; } .dots i.on { background:#fff; width:18px; border-radius:3px; }
+  .lab { font-size:1.9cqw; letter-spacing:.22em; text-transform:uppercase; opacity:.7; font-weight:700; margin-bottom:1.1em; }
+  .huge { font-weight:900; line-height:.84; letter-spacing:-.05em; font-size:30cqw; }
+  .h { font-weight:900; line-height:.95; letter-spacing:-.04em; font-size:7.6cqw; margin-bottom:.2em; }
+  .sub { font-size:2.9cqw; line-height:1.33; margin-top:.9em; } .sub b { font-weight:800; }
+  .small { font-size:2.3cqw; line-height:1.35; opacity:.85; }
+  .num { position:absolute; right:7cqw; top:5.5cqw; font-weight:800; font-size:1.7cqw; letter-spacing:.14em; text-transform:uppercase; opacity:.5; }
+  .foot { position:absolute; left:7cqw; right:7cqw; bottom:4.5cqw; font-size:1.55cqw; opacity:.55; display:flex; justify-content:space-between; gap:2em; }
+  .vs { display:grid; grid-template-columns:1fr 1fr; gap:5cqw; margin-top:2cqw; align-items:end; }
+  .vs .n { font-weight:900; letter-spacing:-.05em; line-height:.85; font-size:15cqw; } .vs .n small { font-size:.3em; letter-spacing:0; opacity:.7; margin-left:.1em; }
+  .vs .l { font-size:2.6cqw; font-weight:800; margin-top:.6em; } .vs .l span { display:block; font-weight:400; opacity:.75; margin-top:.2em; } .vs .dim { opacity:.55; }
+  .delta { display:inline-block; margin-top:2.2cqw; padding:.35em 1em; border-radius:999px; background:rgba(0,0,0,.25); font-weight:900; font-size:4.6cqw; letter-spacing:-.02em; }
+  .verdict { font-size:3cqw; line-height:1.3; margin-top:2.2cqw; font-weight:600; }
+  .bars { list-style:none; width:100%; }
+  .bars li { display:grid; grid-template-columns:minmax(14cqw,auto) 1fr auto; gap:2cqw; align-items:center; font-weight:800; font-size:3cqw; padding:.9cqw 0; }
+  .bars li .t { height:2.4cqw; border-radius:.8cqw; background:currentColor; opacity:.9; } .bars li .v { opacity:.65; font-size:.85em; font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:.4em 1em; border-radius:999px; font-weight:800; font-size:2.4cqw; margin:.3em .4em .3em 0; background:rgba(0,0,0,.22); }
+  .q { font-size:2.4cqw; line-height:1.35; margin-top:1em; padding-left:1em; border-left:.5cqw solid rgba(255,255,255,.4); font-style:italic; } .q b { font-style:normal; opacity:.6; font-size:.75em; margin-right:.6em; }
+  .track { margin-top:2.6cqw; padding:2.6cqw 3cqw; border-radius:2cqw; background:rgba(0,0,0,.2); }
+  .track .k { font-size:1.7cqw; letter-spacing:.2em; text-transform:uppercase; opacity:.7; font-weight:700; }
+  .track .s { font-weight:900; font-size:4.6cqw; letter-spacing:-.03em; line-height:1.05; margin-top:.3em; } .track .w { font-size:2.3cqw; opacity:.8; margin-top:.4em; }
+  .grid4 { display:grid; grid-template-columns:1fr 1fr; gap:3cqw 5cqw; margin-top:4cqw; }
+  .grid4 .v { font-weight:900; font-size:9cqw; letter-spacing:-.05em; line-height:1; } .grid4 .l { font-size:1.8cqw; letter-spacing:.18em; text-transform:uppercase; opacity:.7; margin-top:.6em; font-weight:700; }
+  svg { width:100%; height:auto; display:block; overflow:visible; }
+  .c0{background:#1DB954;color:#06130a} .c1{background:#FF3B81} .c2{background:#2E6BFF} .c3{background:#FFB800;color:#140e00} .c4{background:#9B5CFF} .c5{background:#FF5A1F} .c6{background:#00D4D8;color:#001a1b} .c7{background:#141414} .c8{background:#E8FF47;color:#0e1000} .c9{background:#0b0b0f}
+  @media print {
+    @page { size: 1080px 1080px; margin:0; }
+    html, body { overflow:visible; height:auto; background:#fff; }
+    body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .bar, .dots { display:none !important; }
+    .stage { position:static; display:block; padding:0; }
+    .frame { width:1080px; height:1080px; aspect-ratio:auto; border-radius:0; box-shadow:none; overflow:visible; }
+    .slide { position:relative; display:flex !important; width:1080px; height:1080px; break-after:page; page-break-after:always; overflow:hidden; }
+    .slide:last-child { break-after:auto; page-break-after:auto; }
+    body.only .slide:not(.on) { display:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span id="title">ai-x-tunes · daily mood</span>
+  <span class="ctr" id="ctr"></span>
+  <span class="nav"><button class="arr" id="prev" aria-label="previous">‹</button><button class="arr" id="next" aria-label="next">›</button><button class="ghost" id="pdf1">PDF of this slide</button><button id="pdf">Download PDF (carousel)</button></span>
+</div>
+<div class="stage"><div class="frame" id="frame"></div></div>
+<div class="dots" id="dots"></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const A = D.with, B = D.without, K = D.kindness, $ = D.symbol;
+document.getElementById("title").textContent = `ai-x-tunes · daily mood · ${D.date}`;
+const fmt = n => Number(n).toLocaleString("en-US");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const foot = (l, r) => `<div class="foot"><span>${l}</span><span>${r}</span></div>`;
+const pctN = (a, b) => (a == null || b == null || !b) ? null : Math.round(100 * (a - b) / b);
+const pct = (a, b) => { const d = pctN(a, b); return d == null ? "n/a" : (d >= 0 ? "+" : "−") + Math.abs(d) + "%"; };
+const bars = (rows, unit) => { const mx = Math.max(...rows.map(r => r[1])); return `<ul class="bars">${rows.map(([k,v]) => `<li><span>${esc(k)}</span><span class="t" style="width:${Math.max(3,100*v/mx)}%"></span><span class="v">${v} ${unit}</span></li>`).join("")}</ul>`; };
+const vs = (a, b, unit, la, lb) => `<div class="vs"><div><div class="n">${a ?? "–"}<small>${unit}</small></div><div class="l">with music<span>${la}</span></div></div><div class="dim"><div class="n">${b ?? "–"}<small>${unit}</small></div><div class="l">in silence<span>${lb}</span></div></div></div>`;
+const both = A.hours > 0 && B.hours > 0;
+const win = D.music.windows.map(([a,b]) => `${a}–${b}`).join(" · ");
+const S = [];
+
+S.push(`<div class="slide c9"><div class="lab">ai-x-tunes · daily mood</div><div class="huge" style="font-size:24cqw">${esc(D.date_long).replace(" ", "<br>")}</div>
+<div class="sub" style="font-size:3.6cqw;margin-top:1.4em">What music does to a day of work with AI agents. One day, measured.</div>
+${foot("music · pull requests · agents · tokens · kindness", "all from local files")}</div>`);
+
+if (D.has_music) S.push(`<div class="slide c0"><div class="num">01 · the music</div><div class="lab">minutes of music while working</div><div class="huge">${D.music.minutes}′</div>
+<div class="sub"><b>${D.music.plays} tracks</b> · ${win}<br>${D.music.share_of_active}% of ${D.active_hours} active hours had a soundtrack. The rest was silence.</div>
+<div style="margin-top:3cqw">${bars(D.music.top_artists.slice(0,4), "tracks")}</div>
+${foot("plays.jsonl · Spotify desktop app, mirrors the phone", "active hours = between your first and last message, with something going on")}</div>`);
+
+{ const d = pctN(A.prs_h, B.prs_h);
+  const h = !both ? "Not enough<br>of both." : Math.abs(d) < 15 ? "You ship<br>the same." : d > 0 ? "Music<br>ships code." : "Silence<br>ships code.";
+  S.push(`<div class="slide c1"><div class="num">02 · productivity × music</div><div class="h">${h}</div>
+  ${vs(A.prs_h?.toFixed(1), B.prs_h?.toFixed(1), " PR/h", `${A.prs} PRs in ${A.hours} h`, `${B.prs} PRs in ${B.hours} h`)}
+  <div class="delta">${pct(A.prs_h, B.prs_h)}</div>
+  <div class="verdict">${D.prs.opened} pull requests opened today, ${D.prs.merged} merged${D.prs.repos.length ? `, ${D.prs.repos.length} repos` : ""}.${both ? ` One PR every ${Math.round(60/Math.max(0.01,(A.prs_h+B.prs_h)/2))} minutes, music or not.` : ""}</div>
+  ${foot("PRs opened by your account · gh api", "per active hour, with and without music playing")}</div>`); }
+
+if (D.has_agents) { const d = pctN(A.agents_avg, B.agents_avg);
+  const h = !both ? "Agents,<br>measured." : d > 10 ? "With music<br>you run more agents." : d < -10 ? "With music<br>you run fewer agents." : "Same agents,<br>music or not.";
+  const pk = D.agents.peak_kinds, pkTxt = Object.entries(pk).map(([k,v]) => `${v} ${k}${v>1?"s":""}`).join(", ");
+  S.push(`<div class="slide c3"><div class="num">03 · multitasking × music</div><div class="h">${h}</div>
+  ${vs(A.agents_avg?.toFixed(1), B.agents_avg?.toFixed(1), "", "agents in parallel, average", "agents in parallel, average")}
+  <div class="delta">${pct(A.agents_avg, B.agents_avg)}</div>
+  <div class="verdict">Peak of ${D.agents.max_all} agents at once${D.agents.peak_t ? ` at ${D.agents.peak_t} (${pkTxt})` : ""}. ${D.agents.sessions} sessions in all: ${D.agents.chat} chats of yours, ${D.agents.loop} headless runs, ${D.agents.sub} subagents.${both ? ` You also type more with music: ${A.msgs_h} messages an hour vs ${B.msgs_h}.` : ""}</div>
+  ${foot("~/.claude/projects · sessions active per 5 minutes", "active = a message within a 15-minute window")}</div>`); }
+
+if (D.has_agents && K.all.msgs) { const m = K.music, n = K.nomusic, c = (k, w) => k.nice.find(([x]) => x === w)?.[1] || 0;
+  const diff = (m.score != null && n.score != null) ? m.score - n.score : null;
+  const h = diff == null ? "Kindness,<br>measured." : diff > 0 ? "Music makes<br>you kinder." : diff < 0 ? "Silence makes<br>you kinder." : "Kind either way.";
+  const top = K.all.nice.slice(0,3).map(([w,x]) => `"${w}" ×${x}`).join(", "), rude = K.all.rude.slice(0,2).map(([w,x]) => `"${w}" ×${x}`).join(", ");
+  S.push(`<div class="slide c4"><div class="num">04 · kindness × music</div><div class="h">${h}</div>
+  ${vs(m.score, n.score, "<span style='font-size:.6em'>/100</span>", `${m.msgs} messages`, `${n.msgs} messages`)}
+  <div class="delta">${diff == null ? "n/a" : (diff >= 0 ? "+" : "") + diff + " points"}</div>
+  <div class="verdict">All day: ${top}${rude ? `; on the other side ${rude}` : ""}. ${K.all.questions} question marks, ${K.all.excl} exclamation marks.</div>
+  ${K.quote_music ? `<div class="q"><b>${K.quote_music.t}</b>${esc(K.quote_music.q)}</div>` : ""}
+  ${foot("only the messages you typed in chats", "kind words ×weight ÷ (kind + rude)")}</div>`); }
+
+if (D.has_agents && D.tokens.total) { const d = pctN(A.cost_h, B.cost_h);
+  const h = !both ? "Tokens,<br>measured." : d > 10 ? "With music<br>you burn more tokens." : d < -10 ? "With music<br>you burn fewer tokens." : "Same burn,<br>music or not.";
+  S.push(`<div class="slide c5"><div class="num">05 · tokens × music</div><div class="h">${h}</div>
+  ${vs(A.cost_h == null ? null : $ + Math.round(A.cost_h), B.cost_h == null ? null : $ + Math.round(B.cost_h), "<span style='font-size:.5em'>/h</span>", `${$}${fmt(A.cost)} in ${A.hours} h`, `${$}${fmt(B.cost)} in ${B.hours} h`)}
+  <div class="delta">${pct(A.cost_h, B.cost_h)}</div>
+  <div class="verdict">${(D.tokens.total/1e6).toFixed(0)} million tokens in ${fmt(D.tokens.calls)} calls, ${$}${fmt(Math.round(D.tokens.cost))} at API list price. ${D.tokens.cache_share}% of it is cache read: the same context, read again at every turn.</div>
+  ${foot("usage from local transcripts · API list prices" + (D.currency !== "USD" ? ` · USD→${D.currency} ${D.fx}` : ""), D.tokens.models.slice(0,2).map(m => m.model.replace("claude-","")).join(" · "))}</div>`); }
+
+{ const hs = D.hours, W = 1000, Hh = 560, base = Hh - 50, bw = W/Math.max(1,hs.length);
+  const mM = Math.max(...hs.map(h=>h.music_min),1), mP = Math.max(...hs.map(h=>h.prs),1), mA = Math.max(...hs.map(h=>h.agents_peak),1);
+  let svg = `<svg viewBox="0 0 ${W} ${Hh}">`;
+  hs.forEach((h,i) => { const x = i*bw, g = Math.min(6, bw/8), w = (bw - 4*g)/3;
+    const d = (k, v, mx, op, lbl) => { const hh = v/mx*430, xx = x+g+k*(w+g); svg += `<rect x="${xx}" y="${base-hh}" width="${w}" height="${hh}" rx="3" fill="#fff" opacity="${op}"/>`; if (v && bw > 40) svg += `<text x="${xx+w/2}" y="${base-hh-8}" fill="#fff" font-size="18" font-weight="700" text-anchor="middle">${lbl}</text>`; };
+    d(0, h.music_min, mM, .95, h.music_min + "′"); d(1, h.prs, mP, .55, h.prs); d(2, h.agents_peak, mA, .25, h.agents_peak);
+    svg += `<text x="${x+bw/2}" y="${Hh-12}" fill="#fff" font-size="${bw > 50 ? 24 : 16}" font-weight="800" text-anchor="middle">${h.h}</text>`; });
+  svg += `<line x1="0" y1="${base+1}" x2="${W}" y2="${base+1}" stroke="#fff" opacity=".3"/></svg>`;
+  const topPr = hs.reduce((a,b) => b.prs > a.prs ? b : a, hs[0]);
+  S.push(`<div class="slide c2"><div class="num">06 · the day</div><div class="lab"><span style="opacity:.95">■</span> minutes of music &nbsp; <span style="opacity:.55">■</span> PRs opened &nbsp; <span style="opacity:.25">■</span> agents in parallel</div>
+  ${svg}
+  <div class="sub">${topPr && topPr.prs ? `Most PRs at ${topPr.h}:00 (${topPr.prs}).` : ""} ${D.music.windows.length ? `Music starts at ${D.music.windows[0][0]}.` : "No music today."}</div>
+  ${foot("each series scaled to its own maximum", "local time, " + esc(D.tz))}</div>`); }
+
+if (D.has_music && (D.soundtrack.prs.length || D.soundtrack.multi || D.soundtrack.kind.length)) { const st = D.soundtrack;
+  S.push(`<div class="slide c6"><div class="num">07 · the soundtrack</div><div class="h">One track<br>for everything.</div>
+  ${st.prs.length ? `<div class="track"><div class="k">the pull request track</div><div class="s">${esc(st.prs[0][0])}</div><div class="w">playing in the 20 minutes before ${st.prs[0][1]} PR${st.prs[0][1]>1?"s":""}</div></div>` : ""}
+  ${st.multi ? `<div class="track"><div class="k">the multitasking track</div><div class="s">${esc(st.multi[0])}</div><div class="w">at ${st.multi[2]}, with ${st.multi[1]} agents in parallel</div></div>` : ""}
+  ${st.kind.length ? `<div class="track"><div class="k">the kindness track</div><div class="s">${esc(st.kind[0][0])}</div><div class="w">playing while you said thanks, please, bro</div></div>` : ""}
+  ${foot("plays.jsonl crossed with PRs, sessions and messages", "")}</div>`); }
+
+{ const mood = esc(D.mood).toUpperCase(), size = Math.min(19, Math.max(7, 96 / mood.length));
+  const pills = [both ? `ships ${pctN(A.prs_h,B.prs_h) >= 0 ? "+" : ""}${pctN(A.prs_h,B.prs_h)}% with music` : null,
+                 D.has_agents && both ? `agents ${pctN(A.agents_avg,B.agents_avg) >= 0 ? "+" : ""}${pctN(A.agents_avg,B.agents_avg)}%` : null,
+                 D.has_agents && K.music.score != null && K.nomusic.score != null ? `${K.music.score - K.nomusic.score >= 0 ? "+" : ""}${K.music.score - K.nomusic.score} kindness` : null,
+                 D.has_agents && both && D.tokens.total ? `tokens ${pctN(A.cost_h,B.cost_h) >= 0 ? "+" : ""}${pctN(A.cost_h,B.cost_h)}%` : null].filter(Boolean);
+  S.push(`<div class="slide c8"><div class="num">08 · daily mood</div><div class="lab">your mood today</div><div class="huge" style="font-size:${size}cqw;word-break:break-word">${mood}</div>
+  <div class="sub" style="font-size:3.2cqw">${D.soundtrack.prs.length ? "The track that was playing before most of your pull requests." : "The track you played most today."} ${D.prs.opened} PRs, ${D.agents.max_all || 0} agents at once, ${K.all.msgs} messages, ${Math.round(D.tokens.total/1e6)} million tokens and ${D.music.minutes} minutes of music.</div>
+  <div style="margin-top:3cqw">${pills.map(p => `<span class="pill">${p}</span>`).join("")}</div>
+  ${foot("ai-x-tunes", "")}</div>`); }
+
+S.push(`<div class="slide c7"><div class="num">09 · in short</div><div class="lab">with music, compared to silence</div>
+<div class="grid4">
+<div><div class="v">${pct(A.prs_h, B.prs_h)}</div><div class="l">PRs per hour</div></div>
+${D.has_agents ? `<div><div class="v">${pct(A.agents_avg, B.agents_avg)}</div><div class="l">agents in parallel</div></div>
+<div><div class="v">${K.music.score != null && K.nomusic.score != null ? (K.music.score - K.nomusic.score >= 0 ? "+" : "") + (K.music.score - K.nomusic.score) : "n/a"}</div><div class="l">kindness points</div></div>
+<div><div class="v">${pct(A.cost_h, B.cost_h)}</div><div class="l">tokens per hour</div></div>` : `<div><div class="v">${D.music.minutes}′</div><div class="l">of music</div></div>`}
+</div>
+<div class="sub" style="margin-top:4cqw">${D.music.minutes} minutes of music over ${D.active_hours} hours of work, ${D.prs.opened} PRs${D.has_agents ? `, ${D.agents.sessions} agent sessions, ${$}${fmt(Math.round(D.tokens.cost))} of tokens at list price` : ""}. One day only: zero statistical value, plenty of comic value.</div>
+<div class="sub small">Made with ai-x-tunes: one Python file that listens to Spotify on your computer and crosses it with GitHub and your agent transcripts. Nothing leaves your machine.</div>
+${foot("github.com/<you>/ai-x-tunes", esc(D.date))}</div>`);
+
+const frame = document.getElementById("frame"); frame.innerHTML = S.join("");
+const slides = [...frame.children], dots = document.getElementById("dots"), ctr = document.getElementById("ctr");
+dots.innerHTML = slides.map(() => "<i></i>").join("");
+let cur = Math.min(slides.length-1, Math.max(0, (+(new URLSearchParams(location.search).get("slide") || location.hash.slice(1)) || 1) - 1));
+function show(i) { cur = (i + slides.length) % slides.length; slides.forEach((s,k) => s.classList.toggle("on", k === cur)); [...dots.children].forEach((d,k) => d.classList.toggle("on", k === cur)); ctr.textContent = `${cur+1} / ${slides.length}`; history.replaceState(null, "", "#" + (cur+1)); }
+show(cur);
+document.getElementById("prev").onclick = () => show(cur-1); document.getElementById("next").onclick = () => show(cur+1);
+document.getElementById("pdf").onclick = () => { document.body.classList.remove("only"); window.print(); };
+document.getElementById("pdf1").onclick = () => { document.body.classList.add("only"); window.print(); };
+addEventListener("afterprint", () => document.body.classList.remove("only"));
+[...dots.children].forEach((d,k) => d.onclick = () => show(k));
+frame.onclick = e => show(e.clientX > innerWidth/2 ? cur+1 : cur-1);
+addEventListener("keydown", e => { if (["ArrowRight","ArrowDown"," ","PageDown"].includes(e.key)) { e.preventDefault(); show(cur+1); } if (["ArrowLeft","ArrowUp","PageUp"].includes(e.key)) { e.preventDefault(); show(cur-1); } if (e.key === "Home") show(0); if (e.key === "End") show(slides.length-1); if ((e.metaKey||e.ctrlKey) && e.key === "p") { e.preventDefault(); document.body.classList.remove("only"); window.print(); } });
+let x0 = null; addEventListener("touchstart", e => x0 = e.touches[0].clientX); addEventListener("touchend", e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) show(dx < 0 ? cur+1 : cur-1); x0 = null; });
+</script>
+</body>
+</html>
