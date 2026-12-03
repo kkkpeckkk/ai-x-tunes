@@ -2,13 +2,9 @@
 
 How many pull requests do you ship per hour of music?
 
-One Python file, no dependencies, no accounts, no API keys. It is a **local scrobbler**: every
-30 seconds it asks the Spotify (or Apple Music) desktop app what is playing and keeps the list
-on your disk. Then it pulls your pull requests from GitHub and tells you whether music ships
-code, which hours you ship in, which artists were playing in the two hours before you opened a
-PR, and how much you ship in silence.
-
-Nothing leaves your machine except one GitHub call to list your own PRs.
+One Python file, no dependencies. It records what you listen to, pulls your pull requests
+from GitHub, and tells you whether music ships code, which hours you ship in, which artists were
+playing in the two hours before you opened a PR, and how much you ship in silence.
 
 ```
 pr-tunes · last 30 days · 41 PRs · 63.4 h of music (1087 tracks)
@@ -25,38 +21,70 @@ your shipping soundtrack (playing in the 2 h before a PR):
    11  Daft Punk
 ```
 
-## Setup (2 minutes)
+Everything is kept on your disk, in `~/.pr-tunes/plays.jsonl`. No third-party service.
+
+## Three ways to know what you played
+
+Pick one, or all three: they write to the same file and never duplicate a play.
+
+| | **Local** | **Spotify API** | **Spotify export** |
+|---|---|---|---|
+| What it covers | What the Spotify or Apple Music **desktop app** plays | Your last 50 plays, **every device**, phone included | Your **whole history**, every device |
+| From when | Install onwards | Login onwards | Day one of your account |
+| Setup | 1 click | 2 minutes, a Spotify developer app | 1 click, then wait for an email |
+| Who sees your data | Nobody | Spotify (they have it already) | Nobody |
+| Keeps running | Yes, every 30 s | Yes, every 30 min | One-off |
+
+### 1. Local (no account, no key)
 
 ```sh
 git clone https://github.com/<you>/pr-tunes && cd pr-tunes
-python3 pr_tunes.py now        # what is playing right now
-python3 pr_tunes.py install    # record in the background, from now on and at every login
+python3 pr_tunes.py now        # what the desktop player plays right now
+python3 pr_tunes.py install    # record in the background, now and at every login
 ```
 
-On macOS the first `now` makes the system ask "Terminal wants to control Spotify": click OK,
-once. GitHub needs nothing if the [`gh` CLI](https://cli.github.com) is logged in
-(`gh auth status`); otherwise `export GITHUB_TOKEN=<a token, no scopes needed>`.
+On macOS the first `now` makes the system ask "Terminal wants to control Spotify": click OK, once.
+It asks Spotify, then Apple Music, through AppleScript, and never launches them. On Linux it uses
+`playerctl` (any MPRIS player). Tip: with the Spotify desktop app **open** while you play on your
+phone, the app mirrors the phone's track, so the local source may catch it too. Check with `now`.
 
-Then listen to music and ship. When you want the numbers:
+### 2. Spotify API (phone included)
+
+1. Go to <https://developer.spotify.com/dashboard>, *Create app*: any name, redirect URI exactly
+   `http://127.0.0.1:8765/callback`, API *Web API*. Copy the **Client ID**. No secret needed.
+2. ```sh
+   SPOTIFY_CLIENT_ID=<your client id> python3 pr_tunes.py login
+   ```
+   The browser opens once, you approve, done. Tokens land in `~/.pr-tunes/spotify.json` (mode 600).
+3. From now on `watch` (and the job `install` set up) also asks Spotify every 30 minutes for your
+   last 50 plays. `python3 pr_tunes.py collect` fetches once by hand. Restart the job if it was
+   already running: `python3 pr_tunes.py install` again.
+
+Spotify's API gives only the last 50 plays, which is why it runs every 30 minutes.
+
+### 3. Spotify export (the past)
+
+Spotify > *Account* > *Privacy settings* > *Download your data*, tick **Extended streaming
+history**. The ZIP arrives by email within days. Then:
 
 ```sh
-python3 pr_tunes.py report 30
+python3 pr_tunes.py import ~/Downloads/my_spotify_data/
 ```
 
-## Commands
+Plays shorter than 30 seconds are skipped, duplicates too. `report 365` works right after.
 
-| Command | What it does |
-|---|---|
-| `now` | Print what the player reports. Use it once to grant the macOS permission. |
-| `watch` | Record plays in the foreground until Ctrl-C. |
-| `install` | Run `watch` in the background and at login (launchd on macOS, systemd user unit on Linux). |
-| `uninstall` | Stop and remove the background job. Your data stays. |
-| `report [DAYS]` | PRs vs music for the last DAYS days (default 30). |
-| `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, in `pr-tunes.json`. Feed it to [WRAPPED.md](WRAPPED.md). |
-| `import DIR\|FILE` | Load a Spotify "Extended streaming history" export, for the months before you installed this. |
+## GitHub
 
-Data lives in `~/.pr-tunes/plays.jsonl`, one line per play: when, track, artist, how many
-milliseconds you listened, which player. Set `PR_TUNES_HOME` to move it. Delete the file to forget.
+Nothing to do if the [`gh` CLI](https://cli.github.com) is logged in (`gh auth status`).
+Otherwise `export GITHUB_TOKEN=<a token, no scopes needed>`. pr-tunes searches
+`is:pr author:@me`, so only PRs you opened count. One API call, read-only.
+
+## The numbers
+
+```sh
+python3 pr_tunes.py report 30     # terminal
+python3 pr_tunes.py json 365      # pr-tunes.json, for the Wrapped
+```
 
 ## Your Wrapped
 
@@ -64,26 +92,30 @@ milliseconds you listened, which player. Set `PR_TUNES_HOME` to move it. Delete 
 single `wrapped.html`: full-screen cards in the style of a year-end recap, your PRs per hour of
 music, the day you pushed hardest, the hour you ship in, the artist that shipped the most code.
 
-## History before today
+## Commands
 
-Recording starts when you install. For the past, ask Spotify for your data (*Account* >
-*Privacy settings* > *Download your data*, tick **Extended streaming history**; the ZIP arrives by
-email within a few days) and run `python3 pr_tunes.py import ~/Downloads/my_spotify_data/`.
-Plays shorter than 30 seconds are skipped, duplicates too.
+| Command | What it does |
+|---|---|
+| `now` | Print what the desktop player reports. Run once to grant the macOS permission. |
+| `watch` | Record in the foreground: player every 30 s, Spotify API every 30 min if connected. |
+| `install` | Run `watch` in the background and at login (launchd on macOS, systemd user unit on Linux). |
+| `uninstall` | Stop and remove the background job. Your data stays. |
+| `login` | Connect the Spotify API (PKCE, no client secret). Needs `SPOTIFY_CLIENT_ID`. |
+| `collect` | Fetch your last 50 plays from the Spotify API once. |
+| `import DIR\|FILE` | Load a Spotify "Extended streaming history" export. |
+| `report [DAYS]` | PRs vs music for the last DAYS days (default 30). |
+| `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, in `pr-tunes.json`. |
+
+Set `PR_TUNES_HOME` to move the data folder. Delete it to forget everything.
 
 ## How it works
 
-- **Players**: on macOS, AppleScript (`osascript`) asks Spotify, then Apple Music, for track,
-  artist, duration and position. It checks the app is running first and never launches it.
-  On Linux, any MPRIS player through `playerctl`.
-- **Scrobble rule**: a play is written when the track changes or stops, with the seconds you
-  actually listened, if at least 30. Pausing does not end a play; skipping after 20 s drops it.
-- **PRs**: GitHub search `is:pr author:@me created:>=DATE`, through `gh api` or `GITHUB_TOKEN`.
+- **Scrobble rule** (local): a play is written when the track changes or stops, with the
+  seconds you actually listened, if at least 30. Pausing does not end a play.
+- **Dedup**: the API skips a play the local source already holds (same song within 10 minutes);
+  the export skips timestamps already present.
 - **Stats**: by day and by hour in your local timezone. Correlation is Pearson's r across days.
   The shipping soundtrack counts tracks played in the 2 hours before each PR.
-
-What it misses: music on your phone, the Spotify web player, and anything playing while the
-Mac sleeps. For "music while coding" that is the right scope.
 
 ## For agents
 

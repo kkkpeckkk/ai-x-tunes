@@ -1,28 +1,51 @@
 # pr-tunes for coding agents
 
-You are setting up pr-tunes for your user. One Python file, a local scrobbler for the Spotify
-or Apple Music desktop app, read-only against GitHub. No accounts, no keys. The only thing you
-cannot do is click the macOS permission popup: the user does that.
+You are setting up pr-tunes for your user. One Python file, read-only against GitHub, three
+optional sources of plays. Start by asking one question: **"Where do you listen? On this
+computer, on your phone, or both?"** Then follow the matching steps.
 
-## Steps
+## Always
 
 1. Check `python3 --version` (3.9+) and that `gh auth status` succeeds or `GITHUB_TOKEN` is set.
    If neither, ask the user to run `gh auth login`.
+
+## Listens on this computer: Local source
+
 2. Ask the user to open Spotify (or Apple Music) and play something.
 3. Run `python3 pr_tunes.py now`. On macOS the first run triggers a system popup "Terminal wants
    to control Spotify": tell the user to click OK, then run `now` again. It must print the track.
    If it prints the Automation error, the user clicked Don't Allow: send them to
    System Settings > Privacy & Security > Automation and run `now` again.
-4. Run `python3 pr_tunes.py install`. It starts recording now and at every login.
-5. Explain that `report` needs data: come back after a few days of music and PRs, or run
-   `python3 pr_tunes.py import <folder>` on a Spotify export if they have one.
-6. When there is data: `python3 pr_tunes.py report 30` and show the output as printed.
-7. Offer the Wrapped: `python3 pr_tunes.py json 90`, then follow [WRAPPED.md](WRAPPED.md) and open
-   the resulting `wrapped.html` for them.
+4. Run `python3 pr_tunes.py install`. Recording starts now and at every login.
+
+## Listens on the phone: Spotify API source
+
+5. Ask the user for a Spotify **Client ID**. If they have none, say: "Open
+   https://developer.spotify.com/dashboard, Create app, any name, redirect URI
+   `http://127.0.0.1:8765/callback`, API: Web API, Save, copy the Client ID. I do not need the secret."
+6. Run `SPOTIFY_CLIENT_ID=<id> python3 pr_tunes.py login`. Tell the user a browser tab opens asking
+   them to approve. Wait for `connected`.
+7. Run `python3 pr_tunes.py collect` once (expect `N new plays`), then `python3 pr_tunes.py install`
+   so the background job fetches every 30 minutes (run it even if step 4 already did: it restarts
+   the job with the API enabled).
+
+## Wants history before today: export
+
+8. Tell the user: Spotify > Account > Privacy settings > Download your data > tick Extended
+   streaming history. When the ZIP arrives (days), unzip it and run
+   `python3 pr_tunes.py import <folder>`.
+
+## Then
+
+9. `python3 pr_tunes.py report 30` and show the output exactly as printed. If it says no plays
+   yet, the user has to listen first (or wait for the export). There is no bug to fix.
+10. Offer the Wrapped: `python3 pr_tunes.py json 90`, then follow [WRAPPED.md](WRAPPED.md) and open
+    the resulting `wrapped.html` for them.
 
 ## Rules
 
 - Never launch Spotify or Music yourself. The script checks they run and never opens them.
+- Never read, print or paste `~/.pr-tunes/spotify.json`. It holds the user's Spotify tokens.
+- Pass the Client ID only to the `login` command, never into a file in the repository.
 - Do not add dependencies, a virtualenv, Docker or a server. One file is the point.
-- Do not read `~/.pr-tunes/plays.jsonl` aloud or post the user's numbers anywhere. They decide.
-- On Linux, `playerctl` must be installed for `now` and `watch` to see the player.
+- Do not post the user's numbers anywhere. They decide what to share.
