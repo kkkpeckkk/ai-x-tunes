@@ -4,9 +4,11 @@
     python3 daily.py                 # today
     python3 daily.py 2026-12-03      # a given day
     python3 daily.py --no-pdf        # skip the Chrome PDF export
+    python3 daily.py --png           # also one 1080x1080 PNG per slide, in daily-<date>/
 
 Writes daily-<date>.html next to this file (open it: arrow keys, "Download PDF" button) and,
-when Chrome or Chromium is installed, daily-<date>.pdf: ten 1080x1080 pages, a LinkedIn carousel.
+when Chrome or Chromium is installed, daily-<date>.pdf: ten 1080x1080 pages, a LinkedIn carousel
+(post it as a document). --png gives the same slides as images, for a multi-photo post instead.
 
 Sources, all local and read-only:
   ~/.ai-x-tunes/plays.jsonl      what you listened to (recorded by tunes.py)
@@ -256,6 +258,19 @@ def main():
     subprocess.run([chrome, "--headless=new", "--disable-gpu", "--virtual-time-budget=2000", "--no-pdf-header-footer",
                     f"--print-to-pdf={pdf}", out.as_uri()], capture_output=True)
     if pdf.exists(): print(f"{pdf}  (10 square pages, upload it to LinkedIn as a document = carousel)")
+    if "--png" in sys.argv:
+        folder = HERE / f"daily-{DATE}"; folder.mkdir(exist_ok=True)
+        n = html.count('S.push(`<div class="slide')  # upper bound; slides skipped at runtime leave no file
+        made = 0
+        for i in range(1, n + 1):
+            png = folder / f"{i:02d}.png"
+            subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--virtual-time-budget=1500",
+                            "--window-size=1080,1080", f"--screenshot={png}", out.as_uri() + f"?slide={i}&bare=1"], capture_output=True)
+            if png.exists():
+                made += 1
+                if made > 1 and png.read_bytes() == (folder / f"{made-1:02d}.png").read_bytes():  # past the last slide: same image again
+                    png.unlink(); made -= 1; break
+        print(f"{folder}/  ({made} PNG, 1080x1080: add them as photos to one LinkedIn post)")
 
 if __name__ == "__main__":
     main()

@@ -44,6 +44,9 @@
   .grid4 .v { font-weight:900; font-size:9cqw; letter-spacing:-.05em; line-height:1; } .grid4 .l { font-size:1.8cqw; letter-spacing:.18em; text-transform:uppercase; opacity:.7; margin-top:.6em; font-weight:700; }
   svg { width:100%; height:auto; display:block; overflow:visible; }
   .c0{background:#1DB954;color:#06130a} .c1{background:#FF3B81} .c2{background:#2E6BFF} .c3{background:#FFB800;color:#140e00} .c4{background:#9B5CFF} .c5{background:#FF5A1F} .c6{background:#00D4D8;color:#001a1b} .c7{background:#141414} .c8{background:#E8FF47;color:#0e1000} .c9{background:#0b0b0f}
+  body.bare .bar, body.bare .dots { display:none; }
+  body.bare .stage { inset:0; padding:0; }
+  body.bare .frame { height:100vh; width:100vw; border-radius:0; box-shadow:none; }
   @media print {
     @page { size: 1080px 1080px; margin:0; }
     html, body { overflow:visible; height:auto; background:#fff; }
@@ -168,6 +171,7 @@ ${D.has_agents ? `<div><div class="v">${pct(A.agents_avg, B.agents_avg)}</div><d
 <div class="sub small">Made with ai-x-tunes: one Python file that listens to Spotify on your computer and crosses it with GitHub and your agent transcripts. Nothing leaves your machine.</div>
 ${foot("github.com/kkkpeckkk/ai-x-tunes", esc(D.date))}</div>`);
 
+if (new URLSearchParams(location.search).get("bare")) document.body.classList.add("bare");
 const frame = document.getElementById("frame"); frame.innerHTML = S.join("");
 const slides = [...frame.children], dots = document.getElementById("dots"), ctr = document.getElementById("ctr");
 dots.innerHTML = slides.map(() => "<i></i>").join("");

@@ -4,3 +4,4 @@ __pycache__/
 daily-*.html
 daily-*.pdf
 ai-x-tunes.json
+daily-*/
