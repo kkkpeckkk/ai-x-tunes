@@ -39,4 +39,4 @@ Spotify export when the user asks for their past.
 
 - Never launch Spotify or Music yourself. The script checks they run and never opens them.
 - Do not add dependencies, a virtualenv, Docker or a server. One file is the point.
-- Do not post the user's numbers anywhere. They decide what to share. The carousel PDF is theirs to upload.
+- Do not post the user's numbers anywhere. They decide what to share. The carousel PDF is theirs to upload; if LinkedIn refuses it, rerun with `--png` and hand them the `-flat.pdf` or the images.

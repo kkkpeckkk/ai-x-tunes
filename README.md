@@ -86,6 +86,11 @@ price, the track that was playing before your pull requests, your mood of the da
 deck (arrow keys) with a **Download PDF (carousel)** button: ten 1080×1080 pages, the format
 LinkedIn documents want. With Chrome installed the PDF is also written next to the HTML.
 
+If LinkedIn refuses that PDF (it happens with browser-made PDFs), run `python3 daily.py --png`:
+you get one 1080×1080 PNG per slide in `daily-<date>/`, to add as photos to one post, and, with
+Pillow installed (`pip install pillow`), `daily-<date>-flat.pdf`: the same pages as plain images,
+which document uploads take.
+
 Where the extra numbers come from, all local and read-only:
 
 | Slide | Source |
@@ -110,7 +115,7 @@ a PR adding Codex, Cursor or OpenCode logs is welcome.
 | `import DIR\|FILE` | Load a Spotify "Extended streaming history" export. |
 | `report [DAYS]` | PRs vs music for the last DAYS days (default 30). |
 | `json [DAYS]` | Same numbers plus top artists, tracks, repos and the PR list, in `ai-x-tunes.json`. |
-| `daily.py [DATE]` | The daily mood deck: music vs silence across PRs, agents, kindness and tokens, as a carousel PDF. |
+| `daily.py [DATE] [--png]` | The daily mood deck: music vs silence across PRs, agents, kindness and tokens, as a carousel PDF. `--png` adds one image per slide and a flattened PDF. |
 
 Set `AI_X_TUNES_HOME` to move the data folder. Delete it to forget everything.
 

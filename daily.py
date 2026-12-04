@@ -8,7 +8,9 @@
 
 Writes daily-<date>.html next to this file (open it: arrow keys, "Download PDF" button) and,
 when Chrome or Chromium is installed, daily-<date>.pdf: ten 1080x1080 pages, a LinkedIn carousel
-(post it as a document). --png gives the same slides as images, for a multi-photo post instead.
+(post it as a document). --png gives the same slides as images, for a multi-photo post instead, plus
+daily-<date>-flat.pdf (the images bound as a PDF, when Pillow is installed): upload that one when a
+document upload refuses the Chrome PDF.
 
 Sources, all local and read-only:
   ~/.ai-x-tunes/plays.jsonl      what you listened to (recorded by tunes.py)
@@ -271,6 +273,20 @@ def main():
                 if made > 1 and png.read_bytes() == (folder / f"{made-1:02d}.png").read_bytes():  # past the last slide: same image again
                     png.unlink(); made -= 1; break
         print(f"{folder}/  ({made} PNG, 1080x1080: add them as photos to one LinkedIn post)")
+        flat_pdf(folder, made)
+
+def flat_pdf(folder, made):
+    """An image-only PDF built from the PNGs: no fonts, no transparency groups, nothing a converter can
+    choke on. Use this one when a document upload refuses the Chrome PDF. Needs Pillow (pip install pillow)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("  (pip install pillow to also get the flattened PDF, the safest one for LinkedIn)"); return
+    if made < 1: return
+    ims = [Image.open(folder / f"{i:02d}.png").convert("RGB") for i in range(1, made + 1)]
+    out = folder.parent / f"{folder.name}-flat.pdf"
+    ims[0].save(out, save_all=True, append_images=ims[1:], resolution=96, quality=92)
+    print(f"{out}  (same {made} pages, flattened to images: the one to upload if LinkedIn refuses the other)")
 
 if __name__ == "__main__":
     main()
